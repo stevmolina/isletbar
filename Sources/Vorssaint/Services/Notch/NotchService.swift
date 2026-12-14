@@ -147,6 +147,7 @@ final class NotchService: ObservableObject {
     @Published private(set) var captureControls: ScreenCaptureSelectionOptions?
     @Published private(set) var captureControlsCollapsed = false
     @Published private(set) var captureSelectionInProgress = false
+    let prompter = NotchPrompter()
     @Published var pinned = false
     @Published private(set) var selected: NotchModule = .controls
     @Published private(set) var showingAppPanel = false
@@ -262,6 +263,7 @@ final class NotchService: ObservableObject {
     var holdOpenForDrag = false
     private var keepsSurfaceOnClick: Bool {
         holdOpenForDrag || pinned || trackingMenu || NSApp.modalWindow != nil || panel?.attachedSheet != nil
+            || (expanded && selected == .prompter && !showingSections && !showingAppPanel && !prompter.script.isEmpty)
             || NotchLyricsService.shared.isImporting
             // Like the lyrics chooser, these panels stand beside the island
             // instead of hanging from it; a click in them is not a click away.
@@ -4519,6 +4521,11 @@ final class NotchService: ObservableObject {
                 }
                 if event.keyCode == 53, self.showingSections {
                     self.toggleSections()
+                    return nil
+                }
+                if self.selected == .prompter, !self.showingSections, !self.showingAppPanel,
+                   modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "v" {
+                    self.prompter.paste()
                     return nil
                 }
                 if self.handleSectionKey(event) { return nil }

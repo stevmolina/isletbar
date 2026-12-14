@@ -96,6 +96,7 @@ struct NotchEditorStrings {
         case .scratchpad: return scratchpadSummary
         case .agents: return agentsSummary
         case .watch: return watchSummary
+        case .prompter: return "Read a scrolling script under the camera."
         case .tasks: return tasksSummary
         }
     }
