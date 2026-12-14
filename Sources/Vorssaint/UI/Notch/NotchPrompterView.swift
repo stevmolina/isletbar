@@ -77,8 +77,7 @@ struct NotchPrompterView: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
                         .offset(y: lead - min(limit, player.position))
                         .task(id: player.playing ? textHeight : 0) {
-                            guard player.playing, textHeight > 0 else { return }
-                            guard limit > 0 else { player.pause(); return }
+                            guard player.playing, limit > 0 else { return }
                             while player.playing && !Task.isCancelled {
                                 player.advance(limit: limit)
                                 try? await Task.sleep(for: .milliseconds(16))
