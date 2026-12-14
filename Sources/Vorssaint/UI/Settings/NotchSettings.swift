@@ -570,7 +570,7 @@ struct NotchSettings: View {
         case .tasks:
             NotchSectionRegistry.shared.settingsControls(for: .tasks)
                 ?? AnyView(NotchTasksSettingsControls().toggleStyle(TrailingSwitchToggleStyle()))
-        case .mixer, .system, .tools:
+        case .mixer, .system, .tools, .prompter:
             EmptyView()
         }
     }
@@ -917,6 +917,7 @@ struct NotchSettings: View {
         case .scratchpad: return .scratchpad
         case .agents: return .notchAgents
         case .watch: return .notchWatch
+        case .prompter: return nil
         case .tasks: return .notchTasks
         }
     }

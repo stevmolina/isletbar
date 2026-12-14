@@ -71,7 +71,13 @@ enum NotchKeyMonitorTests {
     }
     enum QuickLauncherService { static let shared = Launcher() }
 
+    final class Prompter {
+        var pastes = 0
+        func paste() { pastes += 1 }
+    }
+
     class State {
+        let prompter = Prompter()
         var mirrors: [Int: Mirror] = [:]
         var eventMonitors: [Any] = []
         var clickedSinceOpening = false
@@ -142,6 +148,14 @@ enum NotchKeyMonitorTests {
         let backTab = NSEvent(window: service.panel, keyCode: 48, modifierFlags: .shift)
         suite.expect(NSEvent.handler?(backTab) != nil && service.showsKeyboardFocus,
                      "reverse keyboard navigation restores visible focus without consuming Shift-Tab")
+        let paste = NSEvent(window: service.panel, keyCode: 9, modifierFlags: .command, charactersIgnoringModifiers: "v")
+        suite.expect(NSEvent.handler?(paste) != nil, "ordinary pages keep their paste command")
+        service.selected = .prompter
+        suite.expect(NSEvent.handler?(paste) == nil && service.prompter.pastes == 1,
+                     "Command-V loads the active prompter once")
+        service.showingSections = true
+        suite.expect(NSEvent.handler?(paste) != nil && service.prompter.pastes == 1,
+                     "section search keeps paste even over the prompter")
         let escape = NSEvent(window: service.panel, keyCode: 53)
         // Each Escape branch, reached from a field that can hold a composing
         // input method: the gallery search, a field in a Tools utility, one

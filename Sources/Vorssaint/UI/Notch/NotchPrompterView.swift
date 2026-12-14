@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+import AppKit
+import SwiftUI
+
+/// The script and reading position live only for this app session.
+final class NotchPrompter: ObservableObject {
+    @Published private(set) var script = ""
+    @Published private(set) var playing = false
+    @Published private(set) var position: CGFloat = 0
+    @Published private(set) var speed = 24
+    @Published private(set) var pasteFailed = false
+    private var lastTick: TimeInterval = 0
+
+    func paste() {
+        let text = NSPasteboard.general.string(forType: .string)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        pasteFailed = text.isEmpty
+        guard !text.isEmpty else { return }
+        script = text
+        restart()
+    }
+
+    func clear() {
+        pause()
+        position = 0
+        script = ""
+        pasteFailed = false
+    }
+
+    func restart() {
+        position = 0
+        play()
+    }
+
+    func play() {
+        lastTick = ProcessInfo.processInfo.systemUptime
+        playing = true
+    }
+
+    func pause() { playing = false }
+
+    func adjustSpeed(_ delta: Int) { speed = min(72, max(8, speed + delta)) }
+
+    func advance(limit: CGFloat) {
+        guard playing, limit > 0 else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        position = min(limit, position + CGFloat(now - lastTick) * CGFloat(speed))
+        lastTick = now
+        if position >= limit { pause() }
+    }
+}
+
+struct NotchPrompterView: View {
+    @ObservedObject var player: NotchPrompter
+    @State private var textHeight: CGFloat = 0
+
+    var body: some View {
+        VStack(spacing: 6) {
+            if player.script.isEmpty {
+                Spacer(minLength: 0)
+                Image(systemName: "text.aligncenter").font(.title2)
+                Text("Copy your script, then press ⌘V")
+                    .font(.system(size: 14, weight: .medium))
+                Spacer(minLength: 0)
+            } else {
+                GeometryReader { proxy in
+                    let lead = max(0, (proxy.size.height - 30) / 2)
+                    let limit = max(0, textHeight - 30)
+                    Text(verbatim: player.script)
+                        .font(.system(size: 22, weight: .semibold))
+                        .lineSpacing(5)
+                        .multilineTextAlignment(.center)
+                        .frame(width: proxy.size.width)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
+                        .offset(y: lead - min(limit, player.position))
+                        .task(id: player.playing ? textHeight : 0) {
+                            guard player.playing, limit > 0 else { return }
+                            while player.playing && !Task.isCancelled {
+                                player.advance(limit: limit)
+                                try? await Task.sleep(for: .milliseconds(16))
+                            }
+                        }
+                }
+                .clipped()
+                .mask(LinearGradient(colors: [.clear, .black, .black, .black, .black, .black, .clear],
+                                     startPoint: .top, endPoint: .bottom))
+            }
+            if player.pasteFailed {
+                Text("Copy some text first").font(.caption).foregroundStyle(.orange)
+            }
+            HStack(spacing: 4) {
+                NotchPillButton(title: "Paste & Play", prominent: true, action: player.paste)
+                if !player.script.isEmpty {
+                    NotchIconButton(symbol: "backward.end.fill", title: "Restart", action: player.restart)
+                    NotchIconButton(symbol: player.playing ? "pause.fill" : "play.fill",
+                                    title: player.playing ? "Pause" : "Play", selected: true) {
+                        if player.playing { player.pause() }
+                        else if player.position >= textHeight - 30 { player.restart() }
+                        else { player.play() }
+                    }
+                    NotchIconButton(symbol: "minus", title: "Slower") { player.adjustSpeed(-4) }
+                    Text("\(player.speed)").monospacedDigit().help("Points per second")
+                    NotchIconButton(symbol: "plus", title: "Faster") { player.adjustSpeed(4) }
+                    NotchIconButton(symbol: "trash", title: "Clear script", action: player.clear)
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .onDisappear { player.pause() }
+    }
+}
