@@ -4,6 +4,7 @@
 import AppKit
 import Carbon.HIToolbox
 import SwiftUI
+import Combine
 
 /// The capture surface: one borderless panel per screen, above everything,
 /// where the user drags a region, clicks a window or confirms a full screen.
@@ -69,6 +70,7 @@ final class ScreenshotSelectionController {
     /// Bumped whenever the source is re-photographed, so a capture that a
     /// later tool change already replaced never reaches the panels.
     private var sourceGeneration = 0
+    private var spaceChanges: AnyCancellable?
     private var sourceRefreshPending = false
     /// Old pixels and window choices remain visible during refresh, but cannot
     /// be used by either pointer actions or keyboard confirmations.
@@ -288,6 +290,14 @@ final class ScreenshotSelectionController {
         panels.forEach { $0.overlayView.refreshCaptureGuide() }
         screenCaptureOptions?.offersRepeatLastRegion = offersRepeatLastRegion
         installKeyMonitor()
+        // The panels follow every Space. A recording needs the windows on
+        // the new desktop, even when the pointer hasn't moved.
+        if screenCaptureOptions != nil {
+            spaceChanges = NSWorkspace.shared.notificationCenter
+                .publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.recordingSpaceDidChange() }
+        }
         // Give key ownership to only one destination. Opening and immediately
         // resigning a full-screen key panel can flash the surrounding chrome.
         screenCaptureOptions?.onPresentationReady?()
@@ -302,6 +312,14 @@ final class ScreenshotSelectionController {
         }
         BackgroundCursor.setAllowed(true)
         NSCursor.crosshair.set()
+    }
+
+    private func recordingSpaceDidChange() {
+        guard activeTool == .recording, acceptsCaptureInput else { return }
+        currentPointerLocation = nil
+        sourceGeneration += 1
+        applySource(frozenImages: [:])
+        if loupeEnabled { loadLiveLoupeImages() }
     }
 
     private func screenCaptureToolDidChange() {
@@ -862,6 +880,7 @@ final class ScreenshotSelectionController {
         // is restarted. The wrong flag is always the one that lets a capture
         // start, never the one that blocks it.
         if !finished {
+            spaceChanges = nil
             Self.isSessionOnScreen = false
             if Self.activeSession === self { Self.activeSession = nil }
         }
@@ -870,6 +889,7 @@ final class ScreenshotSelectionController {
     private func finish(_ outcome: Outcome) {
         guard !finished else { return }
         finished = true
+        spaceChanges = nil
         Self.isSessionOnScreen = false
         if Self.activeSession === self { Self.activeSession = nil }
         screenCaptureOptions?.onSelectionChange = nil
