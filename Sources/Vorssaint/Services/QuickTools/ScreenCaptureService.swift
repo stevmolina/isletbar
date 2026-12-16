@@ -284,6 +284,11 @@ final class ScreenCaptureService: ObservableObject {
                        selected: ScreenCaptureTool,
                        dedicatedTextCapture: Bool,
                        recorderAudio: RecorderSelectionAudioOptions) {
+        defer {
+            if !ScreenRecorderService.shared.hasActiveCapture {
+                CameraPreviewService.shared.setRecorderPreview(false)
+            }
+        }
         guard ScreenshotSupport.captureRouteIsAuthorized(selected: selected) else { return }
         switch outcome {
         case .captured(let capture):

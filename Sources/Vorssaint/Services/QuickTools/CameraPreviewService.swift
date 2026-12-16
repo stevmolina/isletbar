@@ -106,9 +106,27 @@ final class CameraPreviewService: ObservableObject {
         }
     }
 
+    @Published private(set) var isRecorderPreview = false
+
+    func setRecorderPreview(_ enabled: Bool) {
+        guard enabled != isRecorderPreview else { return }
+        if enabled {
+            guard AppFeature.cameraPreview.isAvailable, SessionActivity.shared.isActive else { return }
+            hideEmbedded()
+            isRecorderPreview = true
+            showFloating()
+        } else {
+            hide()
+        }
+    }
+
     func show() {
         guard AppFeature.cameraPreview.isAvailable, SessionActivity.shared.isActive else { return }
         if showInNotchIfEnabled() { return }
+        showFloating()
+    }
+
+    private func showFloating() {
         guard !isVisible else { return }
         hideEmbedded()
         let panel = ensurePanel()
@@ -136,6 +154,7 @@ final class CameraPreviewService: ObservableObject {
     }
 
     func hide() {
+        isRecorderPreview = false
         captureGeneration = UUID()
         isEmbeddedPresented = false
         permissionResolvedAt = nil
@@ -400,7 +419,7 @@ final class CameraPreviewService: ObservableObject {
     /// While the system permission prompt may be up, an outside click or the
     /// prompt's own activation must not tear the panel down mid-question.
     private var dismissesOnOutsideInteraction: Bool {
-        state != .waitingPermission
+        !isRecorderPreview && state != .waitingPermission
     }
 
     private func installMonitors(for panel: NSPanel) {

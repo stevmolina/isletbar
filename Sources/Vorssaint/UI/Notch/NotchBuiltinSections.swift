@@ -9,6 +9,10 @@ import SwiftUI
 /// shared island service the call sites passed before.
 enum NotchBuiltinSections {
     static func register() {
+        var recorder = RecorderSection()
+        recorder.pageView = { _ in AnyView(NotchRecorderView()) }
+        NotchSectionRegistry.shared.register(recorder)
+
         var tasks = TasksSection()
         tasks.pageView = { size in AnyView(NotchTasksView(size: size)) }
         tasks.capsuleStrip = { size, geometry in

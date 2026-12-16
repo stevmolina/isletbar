@@ -9,10 +9,7 @@ import SwiftUI
 /// the closed island, a settings row, and a hook that runs when it opens.
 ///
 /// Adding a section means writing one type that conforms here and
-/// registering it with ``NotchSectionRegistry``. The 16 long-standing
-/// modules stay on ``NotchModule`` with their existing code paths; only
-/// ``NotchModule/tasks`` and ``NotchModule/scratchpad`` resolve through the
-/// registry, so a new section never needs another dozen switch statements.
+/// registering it with ``NotchSectionRegistry``. Each section also has a NotchModule case.
 ///
 /// The view closures default to empty so the descriptors stay constructible
 /// in the unit tests, which never see the real views. The app replaces them
@@ -61,6 +58,17 @@ extension NotchSection {
     var hangingStrip: ((NotchGeometry) -> AnyView)? { nil }
     var settingsControls: (() -> AnyView)? { nil }
     func onOpen() {}
+}
+
+struct RecorderSection: NotchSection {
+    let module: NotchModule = .recorder
+    var pageView: (CGSize) -> AnyView = { _ in AnyView(EmptyView()) }
+
+    func title(_ language: AppLanguage) -> String { "Recorder" }
+
+    func isEnabled(defaults: UserDefaults) -> Bool {
+        AppFeature.screenRecorder.isAvailable(in: defaults)
+    }
 }
 
 /// The Tasks page and its closed-island claim, without the views: the app

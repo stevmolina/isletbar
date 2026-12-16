@@ -362,7 +362,7 @@ final class ScreenRecorderService: ObservableObject {
     private var editors: [RecorderEditorController] = []
     private var mediaOwnedEditorIDs: Set<ObjectIdentifier> = []
     private var elapsedTimer: Timer?
-    private var countdown: DispatchWorkItem?
+    @Published private var countdown: DispatchWorkItem?
     private var countdownRemaining = 0
     private var pendingStartGeneration = 0
     private var isPendingAudioStart = false
@@ -373,7 +373,7 @@ final class ScreenRecorderService: ObservableObject {
     private var sleepActivity: NSObjectProtocol?
     /// Set while a stop is being finalized, so a second press of the shortcut
     /// cannot start a recording on top of one still closing its file.
-    @Published private var isFinishing = false
+    @Published private(set) var isFinishing = false
     /// Set while the disk is being asked how much room is left, so a slow
     /// answer cannot pile the next second's question on top of it.
     private var isCheckingDisk = false
@@ -547,6 +547,8 @@ final class ScreenRecorderService: ObservableObject {
     func record(_ region: RecorderSupport.Region,
                 audioOptions: RecorderSelectionAudioOptions) {
         guard prepareForSelection() else { return }
+        // A single-window stream cannot include a separate camera panel.
+        if region.windowID != nil { CameraPreviewService.shared.setRecorderPreview(false) }
         let indicator = RecorderIndicator(
             onPause: { [weak self] in self?.togglePause() },
             onStop: { [weak self] in self?.stop() })
@@ -622,6 +624,7 @@ final class ScreenRecorderService: ObservableObject {
     private func beginRecording(region: RecorderSupport.Region, generation: Int) {
         guard pendingStartIsAuthorized(generation), session == nil,
               !isFinishing, let take = RecorderTakeStore.shared.makeTake() else {
+            CameraPreviewService.shared.setRecorderPreview(false)
             indicator?.hide()
             indicator = nil
             QuickToolHUD.show(icon: "record.circle", message: strings.recordFailed)
@@ -646,6 +649,7 @@ final class ScreenRecorderService: ObservableObject {
             }
             self.isPreparingRecording = false
             guard let writer else {
+                CameraPreviewService.shared.setRecorderPreview(false)
                 self.indicator?.hide()
                 self.indicator = nil
                 RecorderTakeStore.shared.delete(take)
@@ -707,6 +711,8 @@ final class ScreenRecorderService: ObservableObject {
             var chrome = Set(ScreenshotService.shared
                 .protectedWindowIDsForCapture(honoursVisibilityPreference: false)
                 .map(Int.init))
+            // Keep scripts private even when screenshots include the notch.
+            chrome.formUnion(NotchService.shared.captureChromeWindowIDs.map(Int.init))
             chrome.formUnion(indicator.excludedWindowNumbers)
             if let number = QuickToolHUD.currentWindowNumber { chrome.insert(number) }
             let failure = await session.start(frameRate: frameRate,
@@ -721,6 +727,7 @@ final class ScreenRecorderService: ObservableObject {
                     return
                 }
                 self.session = nil
+                CameraPreviewService.shared.setRecorderPreview(false)
                 self.indicator?.hide()
                 self.indicator = nil
                 RecorderTakeStore.shared.delete(take)
@@ -739,6 +746,7 @@ final class ScreenRecorderService: ObservableObject {
     }
 
     private func invalidatePendingStart() {
+        CameraPreviewService.shared.setRecorderPreview(false)
         pendingStartGeneration &+= 1
         isAwaitingMicrophone = false
         isPreparingRecording = false

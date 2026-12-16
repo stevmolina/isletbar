@@ -178,6 +178,7 @@ struct NotchPagePreview: View {
             }
         // The live area belongs to the island; the preview explains it instead.
         case .watch: NotchWatchView(size: size)
+        case .recorder: NotchRecorderView().disabled(true)
         case .prompter: NotchPrompterView(player: NotchPrompter())
         case .tasks: NotchTasksView(size: size)
         }
@@ -408,6 +409,7 @@ extension NotchModule {
         case .scratchpad: return .yellow
         case .agents: return Color(red: 0.85, green: 0.47, blue: 0.34)
         case .watch: return .purple
+        case .recorder: return .red
         case .prompter: return .cyan
         case .tasks: return Color(red: 0.32, green: 0.68, blue: 0.42)
         }

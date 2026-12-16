@@ -589,6 +589,7 @@ struct NotchView: View {
                 ?? AnyView(NotchScratchpadView(service: service))
             case .agents: NotchAgentsView(size: pageSize)
             case .watch: NotchWatchView(size: pageSize)
+            case .recorder: NotchSectionRegistry.shared.page(for: .recorder, size: pageSize)
             case .prompter: NotchPrompterView(player: service.prompter)
             case .tasks: NotchSectionRegistry.shared.page(for: .tasks, size: pageSize)
                 ?? AnyView(NotchTasksView(size: pageSize))
@@ -828,6 +829,7 @@ extension NotchModule: PanelOrderItem {
             ?? FeatureStrings.scratchpad(language).pageTitle
         case .agents: return FeatureStrings.notchAgents(language).title
         case .watch: return FeatureStrings.notchWatch(language).title
+        case .recorder: return RecorderSection().title(language)
         case .prompter: return "Prompter"
         case .tasks: return NotchSectionRegistry.shared.section(for: .tasks)?.title(language)
             ?? FeatureStrings.notchTasks(language).title

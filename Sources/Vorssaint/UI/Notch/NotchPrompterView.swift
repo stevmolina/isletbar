@@ -54,10 +54,21 @@ final class NotchPrompter: ObservableObject {
 
 struct NotchPrompterView: View {
     @ObservedObject var player: NotchPrompter
+    @ObservedObject private var recorder = ScreenRecorderService.shared
     @State private var textHeight: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 6) {
+            if recorder.isRecording {
+                HStack(spacing: 6) {
+                    Image(systemName: "record.circle.fill").foregroundStyle(.red)
+                    Text(RecorderSupport.elapsedLabel(seconds: recorder.elapsedSeconds)).monospacedDigit()
+                    NotchIconButton(symbol: recorder.isPaused ? "play.fill" : "pause.fill",
+                                    title: recorder.isPaused ? "Resume recording" : "Pause recording",
+                                    action: recorder.togglePause)
+                    NotchIconButton(symbol: "stop.fill", title: "Stop recording") { recorder.stop() }
+                }
+            }
             if player.script.isEmpty {
                 Spacer(minLength: 0)
                 Image(systemName: "text.aligncenter").font(.title2)
