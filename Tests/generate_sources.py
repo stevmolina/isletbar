@@ -2662,6 +2662,7 @@ def main():
           + countdown_method(screenshot_service, "    func captureScrolling()")
           + countdown_method(screenshot_service, "    func captureFullScreen()") + "}\n}\n")
     refresh_methods = [
+        "    private func recordingSpaceDidChange()",
         "    private func screenCaptureToolDidChange()",
         "    private func toggleScrollingCapture()",
         "    private func adoptCapturePolicy(",

@@ -198,6 +198,7 @@ enum ScreenshotSelectionRefreshContract {
             let ids: Set<CGWindowID> = p.keepsContentWindowsOut ? [11, 12, 13] : [12]
             panels = [ScreenshotOverlayPanel(1, ids), ScreenshotOverlayPanel(2, ids)]
             for panel in panels {
+                if !freeze { panel.frozenImage = nil }
                 panel.overlayView.controller = self
                 panel.overlayView.panel = panel
                 panel.overlayView.windows = panel.windows
@@ -470,6 +471,19 @@ enum ScreenshotSelectionRefreshContract {
                 c.currentPointerLocation = CGPoint(x: 50, y: 50)
                 let request = ScreenshotCaptureEngine.requests.count
                 c.select(to)
+                if to == .recording {
+                    await drain()
+                    expect(c.acceptsCaptureInput && ScreenshotCaptureEngine.requests.count == request
+                           && c.panels.allSatisfy { $0.frozenImage == nil && $0.windows.isEmpty },
+                           "recording switches immediately to live displays with protected windows excluded")
+                    c.panels[0].windows = [.init(windowID: 99, frame: .zero)]
+                    c.recordingSpaceDidChange()
+                    expect(c.currentPointerLocation == nil && c.panels.allSatisfy { $0.windows.isEmpty },
+                           "changing desktops drops stale recording targets and resets the pointer")
+                    c.captureFullDisplayUnderMouse()
+                    expect(c.outcome != nil, "a live display can be confirmed after switching desktops")
+                    continue
+                }
                 expect(c.panels.allSatisfy { $0.overlayView.fullScreenHost.isHidden },
                        "changing capture tool hides the full-screen action until the refreshed source is ready")
                 expect(c.screenCaptureOptions?.offersRepeatLastRegion == c.offersRepeatLastRegion,
@@ -580,13 +594,11 @@ enum ScreenshotSelectionRefreshContract {
         ScreenshotCaptureEngine.complete(r3, displays: [])
         await drain()
         expect(
-            !rapid.finished && !rapid.acceptsCaptureInput,
-            "outdated failure cannot close or unlock the current refresh")
-        ScreenshotCaptureEngine.complete(r3 + 1, displays: [1, 2])
-        await drain()
+            !rapid.finished && rapid.acceptsCaptureInput,
+            "outdated failure cannot close live recording selection")
         expect(
             rapid.acceptsCaptureInput
-                && rapid.panels.allSatisfy { $0.frozenImage!.excluded.contains(11) && $0.windows.isEmpty },
+                && rapid.panels.allSatisfy { $0.frozenImage == nil && $0.windows.isEmpty },
             "latest source restores input with current visibility")
         let reverse = Chooser(.recording)
         let rr = ScreenshotCaptureEngine.requests.count
@@ -594,12 +606,10 @@ enum ScreenshotSelectionRefreshContract {
         await drain()
         reverse.select(.recording)
         await drain()
-        ScreenshotCaptureEngine.complete(rr + 1, displays: [1, 2])
-        await drain()
         ScreenshotCaptureEngine.complete(rr, displays: [1, 2])
         await drain()
         expect(
-            reverse.panels.allSatisfy { $0.frozenImage!.excluded.contains(11) },
+            reverse.panels.allSatisfy { $0.frozenImage == nil },
             "old success arriving last cannot overwrite current pixels")
         let cancelled = Chooser(.recording)
         let r4 = ScreenshotCaptureEngine.requests.count
@@ -609,7 +619,7 @@ enum ScreenshotSelectionRefreshContract {
         ScreenshotCaptureEngine.complete(r4, displays: [1, 2])
         await drain()
         expect(
-            !cancelled.acceptsCaptureInput && cancelled.panels[0].frozenImage!.excluded.contains(11),
+            !cancelled.acceptsCaptureInput && cancelled.panels[0].frozenImage == nil,
             "cancelled selection ignores delayed refresh")
         let same = Chooser(.screenshot)
         let count = ScreenshotCaptureEngine.requests.count
@@ -625,8 +635,6 @@ enum ScreenshotSelectionRefreshContract {
         await drain()
         ReviewDefaults.current.values["hide"] = true
         follow.select(.text)
-        await drain()
-        ScreenshotCaptureEngine.complete(rf + 1, displays: [1, 2])
         await drain()
         ScreenshotCaptureEngine.complete(rf, displays: [1, 2])
         await drain()
@@ -662,8 +670,6 @@ enum ScreenshotSelectionRefreshContract {
         loupe.loadLiveLoupeImages()
         await drain()
         loupe.select(.recording)
-        await drain()
-        ScreenshotCaptureEngine.complete(loupeRequest + 1, displays: [1, 2])
         await drain()
         ScreenshotCaptureEngine.complete(loupeRequest, displays: [1, 2])
         await drain()

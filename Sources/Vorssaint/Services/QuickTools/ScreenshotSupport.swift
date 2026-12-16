@@ -202,7 +202,7 @@ enum ScreenshotSupport {
                                      screenshotHideVorssaintWindows: Bool)
         -> UnifiedCapturePolicy {
         UnifiedCapturePolicy(
-            freeze: tool == .scrolling ? false : tool == .screenshot ? screenshotFreeze : true,
+            freeze: tool == .screenshot ? screenshotFreeze : (tool != .scrolling && tool != .recording),
             includePointer: tool == .screenshot && screenshotIncludePointer,
             hideVorssaintWindows: tool != .recording && screenshotHideVorssaintWindows,
             keepsContentWindowsOut: tool == .recording || screenshotHideVorssaintWindows,
