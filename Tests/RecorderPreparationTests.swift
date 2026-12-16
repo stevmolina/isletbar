@@ -16,6 +16,10 @@ enum RecorderPreparationTests {
         func integer(forKey key: String) -> Int { 30 }
         func bool(forKey key: String) -> Bool { false }
     }
+    struct CameraPreviewService {
+        static let shared = Self()
+        func setRecorderPreview(_ enabled: Bool) {}
+    }
     struct Permissions {
         static let shared = Self()
         enum Grant { case granted, undetermined, denied, unknown }
