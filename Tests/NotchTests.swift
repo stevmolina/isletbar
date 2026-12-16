@@ -2769,6 +2769,18 @@ enum NotchTests {
         defaults.set(true, forKey: DefaultsKey.notchAgentsEnabled)
         suite.expect(NotchSupport.modules(in: defaults) == [.system, .music, .controls, .mixer, .captures, .files, .tools, .calendar, .notifications, .timer, .camera, .downloads, .scratchpad, .agents, .watch, .tasks, .prompter, .recorder],
                "module order ignores unknown ids and duplicates, preserving newly added modules")
+        func opensPicker(active: Bool = false, screen: Bool = true, accessibility: Bool = true,
+                         mic: Bool = false, camera: Bool = false, granted: Bool = false) -> Bool {
+            RecorderSection.opensPicker(hasActiveCapture: active, screen: screen, accessibility: accessibility,
+                                        microphoneEnabled: mic, microphoneGranted: granted,
+                                        cameraEnabled: camera, cameraGranted: granted)
+        }
+        suite.expect(opensPicker() && opensPicker(mic: true, camera: true, granted: true),
+                     "unused inputs need no permission and authorized inputs go straight to selection")
+        suite.expect(!opensPicker(screen: false) && !opensPicker(accessibility: false)
+                     && !opensPicker(mic: true) && !opensPicker(camera: true),
+                     "missing required permissions keep recorder setup available")
+        suite.expect(!opensPicker(active: true), "an active capture opens its controls")
         defaults.set(false, forKey: AppFeature.screenRecorder.availabilityKey)
         suite.expect(!NotchSupport.modules(in: defaults).contains(.recorder)
                      && !RecorderSection().isEnabled(defaults: defaults),

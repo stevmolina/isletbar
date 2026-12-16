@@ -2225,6 +2225,7 @@ private struct CaptureKeyHint: View {
 }
 
 private struct RecorderSelectionAudioControls: View {
+    @ObservedObject private var camera = CameraPreviewService.shared
     @ObservedObject var options: RecorderSelectionAudioOptions
     @ObservedObject private var l10n = L10n.shared
 
@@ -2237,6 +2238,13 @@ private struct RecorderSelectionAudioControls: View {
             }
             Toggle(isOn: $options.microphone) {
                 Label(strings.microphoneTrackLabel, systemImage: "mic.fill")
+            }
+            if AppFeature.cameraPreview.isAvailable {
+                Toggle(isOn: Binding(get: { camera.isRecorderPreview },
+                                     set: { camera.setRecorderPreview($0) })) {
+                    Label("Camera", systemImage: "video.fill").labelStyle(.iconOnly)
+                }
+                .help("Include camera for a screen or area")
             }
         }
         .toggleStyle(.button)

@@ -66,6 +66,14 @@ struct RecorderSection: NotchSection {
 
     func title(_ language: AppLanguage) -> String { "Recorder" }
 
+    static func opensPicker(hasActiveCapture: Bool, screen: Bool, accessibility: Bool,
+                            microphoneEnabled: Bool, microphoneGranted: Bool,
+                            cameraEnabled: Bool, cameraGranted: Bool) -> Bool {
+        !hasActiveCapture && screen && accessibility
+            && (!microphoneEnabled || microphoneGranted)
+            && (!cameraEnabled || cameraGranted)
+    }
+
     func isEnabled(defaults: UserDefaults) -> Bool {
         AppFeature.screenRecorder.isAvailable(in: defaults)
     }

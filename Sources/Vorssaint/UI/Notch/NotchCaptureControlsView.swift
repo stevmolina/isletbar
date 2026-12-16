@@ -96,6 +96,7 @@ struct NotchCaptureControlsView: View {
 }
 
 private struct NotchRecordingAudioOptions: View {
+    @ObservedObject private var camera = CameraPreviewService.shared
     @ObservedObject var options: RecorderSelectionAudioOptions
     @ObservedObject private var l10n = L10n.shared
     var focusedControl: FocusState<NotchCaptureControl?>.Binding
@@ -105,6 +106,13 @@ private struct NotchRecordingAudioOptions: View {
                 .focused(focusedControl, equals: .systemAudio)
             Toggle(FeatureStrings.recorder(l10n.language).microphoneTrackLabel, isOn: $options.microphone)
                 .focused(focusedControl, equals: .microphone)
+            if AppFeature.cameraPreview.isAvailable {
+                Toggle(isOn: Binding(get: { camera.isRecorderPreview },
+                                     set: { camera.setRecorderPreview($0) })) {
+                    Label("Camera", systemImage: "video.fill").labelStyle(.iconOnly)
+                }
+                .help("Include camera for a screen or area")
+            }
         }
         .toggleStyle(.switch)
         .tint(.green)
