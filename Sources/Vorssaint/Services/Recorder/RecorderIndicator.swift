@@ -4,13 +4,14 @@
 import AppKit
 import QuartzCore
 
-/// The small pill that shows recording time and keeps pause and stop reachable.
+/// The compact dark toolbar shown while recording: elapsed time, the live
+/// microphone level, and stop, pause, restart and discard in reach.
 ///
 /// It floats instead of living in the menu bar on purpose: a menu bar that is
 /// full drops the items that do not fit, and the one control that ends a
 /// recording can never be the one that disappears. It is one of this app's own
 /// windows, so the capture filter excludes it and it never shows up inside the
-/// video.
+/// video. The whole bar drags from anywhere but its buttons.
 final class RecorderIndicator {
 
     private var panel: NSPanel?
@@ -18,6 +19,8 @@ final class RecorderIndicator {
     private let regionGuide = CaptureRegionGuide()
     private let onPause: () -> Void
     private let onStop: () -> Void
+    private let onRestart: () -> Void
+    private let onDiscard: () -> Void
 
     /// The window the capture has to leave out. Everything else this app puts
     /// on screen, the panel, the settings, the command bar, belongs in the
@@ -29,9 +32,12 @@ final class RecorderIndicator {
         }
     }
 
-    init(onPause: @escaping () -> Void, onStop: @escaping () -> Void) {
+    init(onPause: @escaping () -> Void, onStop: @escaping () -> Void,
+         onRestart: @escaping () -> Void = {}, onDiscard: @escaping () -> Void = {}) {
         self.onPause = onPause
         self.onStop = onStop
+        self.onRestart = onRestart
+        self.onDiscard = onDiscard
     }
 
     func showRegionGuide(for region: RecorderSupport.Region) {
@@ -57,6 +63,8 @@ final class RecorderIndicator {
         pill.stopTooltip = stopTooltip
         pill.onPause = { [weak self] in self?.onPause() }
         pill.onStop = { [weak self] in self?.onStop() }
+        pill.onRestart = { [weak self] in self?.onRestart() }
+        pill.onDiscard = { [weak self] in self?.onDiscard() }
 
         let panel = OverlayPanel(contentRect: CGRect(origin: .zero, size: PillView.size),
                                  styleMask: [.borderless, .nonactivatingPanel],
@@ -66,6 +74,7 @@ final class RecorderIndicator {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
+        panel.isMovableByWindowBackground = true
         panel.level = .statusBar
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
@@ -93,6 +102,10 @@ final class RecorderIndicator {
         pill?.setPaused(paused)
     }
 
+    func update(level: Double) {
+        pill?.setLevel(level)
+    }
+
     func hide() {
         regionGuide.hide()
         guard let panel else { return }
@@ -109,18 +122,24 @@ final class RecorderIndicator {
     // MARK: - The pill
 
     private final class PillView: NSView {
-        static let size = CGSize(width: 150, height: 32)
+        static let size = CGSize(width: 372, height: 48)
 
         var onPause: (() -> Void)?
         var onStop: (() -> Void)?
+        var onRestart: (() -> Void)?
+        var onDiscard: (() -> Void)?
         var pauseTooltip = ""
         var resumeTooltip = ""
         var stopTooltip = ""
 
         private let dot = CALayer()
         private let label = NSTextField(labelWithString: "0:00")
-        private let pauseButton = IndicatorButton()
+        private let levelTrack = CALayer()
+        private let levelFill = CALayer()
         private let stopButton = IndicatorButton()
+        private let pauseButton = IndicatorButton()
+        private let restartButton = IndicatorButton()
+        private let discardButton = IndicatorButton()
 
         override init(frame frameRect: NSRect) {
             super.init(frame: frameRect)
@@ -128,25 +147,62 @@ final class RecorderIndicator {
 
             dot.backgroundColor = NSColor.systemRed.cgColor
             dot.cornerRadius = 4
-            dot.frame = CGRect(x: 12, y: (Self.size.height - 8) / 2, width: 8, height: 8)
+            dot.frame = CGRect(x: 14, y: 27, width: 8, height: 8)
             addPulse()
             layer?.addSublayer(dot)
 
-            label.font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+            label.font = NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .semibold)
             label.textColor = .white
-            label.alignment = .center
-            label.frame = CGRect(x: 25, y: 6, width: 50, height: 18)
+            label.alignment = .left
+            label.frame = CGRect(x: 28, y: 20, width: 78, height: 18)
             addSubview(label)
 
-            configure(pauseButton,
-                      symbol: "pause.fill",
-                      frame: CGRect(x: 82, y: 3, width: 30, height: 26),
-                      action: #selector(pausePressed))
+            levelTrack.backgroundColor = CGColor(gray: 1, alpha: 0.16)
+            levelTrack.cornerRadius = 2
+            levelTrack.frame = CGRect(x: 14, y: 9, width: 92, height: 4)
+            layer?.addSublayer(levelTrack)
+            levelFill.backgroundColor = NSColor.systemGreen.cgColor
+            levelFill.cornerRadius = 2
+            levelFill.frame = CGRect(x: 14, y: 9, width: 2, height: 4)
+            layer?.addSublayer(levelFill)
+
             configure(stopButton,
                       symbol: "stop.fill",
-                      frame: CGRect(x: 116, y: 3, width: 30, height: 26),
+                      frame: CGRect(x: 118, y: 7, width: 40, height: 34),
                       action: #selector(stopPressed))
-            stopButton.contentTintColor = .systemRed
+            stopButton.wantsLayer = true
+            stopButton.layer?.backgroundColor = NSColor.systemRed.cgColor
+            stopButton.layer?.cornerRadius = 9
+            stopButton.contentTintColor = .white
+            configure(pauseButton,
+                      symbol: "pause.fill",
+                      frame: CGRect(x: 174, y: 7, width: 40, height: 34),
+                      action: #selector(pausePressed))
+            for button in [pauseButton, restartButton, discardButton] {
+                button.wantsLayer = true
+                button.layer?.backgroundColor = CGColor(gray: 1, alpha: 0.10)
+                button.layer?.cornerRadius = 9
+            }
+            configure(restartButton,
+                      symbol: "arrow.counterclockwise",
+                      frame: CGRect(x: 222, y: 7, width: 40, height: 34),
+                      action: #selector(restartPressed))
+            restartButton.toolTip = "Restart recording"
+            restartButton.setAccessibilityLabel("Restart recording")
+            configure(discardButton,
+                      symbol: "trash",
+                      frame: CGRect(x: 270, y: 7, width: 40, height: 34),
+                      action: #selector(discardPressed))
+            discardButton.toolTip = "Discard recording"
+            discardButton.setAccessibilityLabel("Discard recording")
+
+            let grip = NSImageView()
+            grip.image = NSImage(systemSymbolName: "circle.grid.3x3.fill",
+                                 accessibilityDescription: "Drag to move")
+            grip.contentTintColor = NSColor.white.withAlphaComponent(0.35)
+            grip.frame = CGRect(x: 326, y: 14, width: 20, height: 20)
+            grip.toolTip = "Drag to move"
+            addSubview(grip)
         }
 
         @available(*, unavailable)
@@ -155,6 +211,14 @@ final class RecorderIndicator {
         func setTime(_ text: String) {
             guard label.stringValue != text else { return }
             label.stringValue = text
+        }
+
+        func setLevel(_ level: Double) {
+            let width = 92 * CGFloat(min(1, max(0, level)))
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            levelFill.frame = CGRect(x: 14, y: 9, width: max(2, width), height: 4)
+            CATransaction.commit()
         }
 
         func setPaused(_ paused: Bool) {
@@ -186,8 +250,8 @@ final class RecorderIndicator {
             context.setLineWidth(1)
             context.strokePath()
 
-            context.move(to: CGPoint(x: 78.5, y: 8))
-            context.addLine(to: CGPoint(x: 78.5, y: bounds.height - 8))
+            context.move(to: CGPoint(x: 165.5, y: 10))
+            context.addLine(to: CGPoint(x: 165.5, y: bounds.height - 10))
             context.setStrokeColor(CGColor(gray: 1, alpha: 0.14))
             context.strokePath()
         }
@@ -227,6 +291,8 @@ final class RecorderIndicator {
 
         @objc private func pausePressed() { onPause?() }
         @objc private func stopPressed() { onStop?() }
+        @objc private func restartPressed() { onRestart?() }
+        @objc private func discardPressed() { onDiscard?() }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()

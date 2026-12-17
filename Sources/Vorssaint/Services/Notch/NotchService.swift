@@ -2150,24 +2150,16 @@ final class NotchService: ObservableObject {
     func select(_ module: NotchModule) {
         guard modules.contains(module) else { return }
         // Only an explicit selection should launch capture. Restoring the
-        // previous page on hover must never open a screen picker.
-        if module == .recorder, captureControls == nil, acceptsUserInteraction {
-            let recorder = ScreenRecorderService.shared
-            let permissions = Permissions.shared
-            if RecorderSection.opensPicker(
-                hasActiveCapture: recorder.hasActiveCapture,
-                screen: permissions.screenRecording, accessibility: permissions.accessibility,
-                microphoneEnabled: UserDefaults.standard.bool(forKey: DefaultsKey.recorderMicrophone),
-                microphoneGranted: permissions.microphone == .granted,
-                cameraEnabled: CameraPreviewService.shared.isRecorderPreview,
-                cameraGranted: permissions.camera == .granted
-            ) {
-                perform {
-                    guard !recorder.hasActiveCapture else { return }
-                    recorder.toggle()
-                }
-                return
+        // previous page on hover must never open a screen picker. The studio
+        // opens directly; permissions are asked inside it, only for the
+        // inputs the person actually chose.
+        if module == .recorder, captureControls == nil, acceptsUserInteraction,
+           !ScreenRecorderService.shared.hasActiveCapture {
+            perform {
+                guard !ScreenRecorderService.shared.hasActiveCapture else { return }
+                RecordingStudioService.shared.show()
             }
+            return
         }
         open(module)
     }
