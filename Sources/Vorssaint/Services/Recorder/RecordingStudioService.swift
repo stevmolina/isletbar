@@ -60,7 +60,6 @@ final class RecordingStudioService: ObservableObject {
     private var panel: NSPanel?
     private var deviceObservers: [NSObjectProtocol] = []
     private let meter = MicrophoneLevelMeter()
-    private var applyingSelection = false
 
     private init() {
         let defaults = UserDefaults.standard
@@ -174,14 +173,12 @@ final class RecordingStudioService: ObservableObject {
             mediaType: .audio, position: .unspecified).devices
         // A device that left keeps its saved choice only until the list is
         // read again; fall back to Off rather than recording the wrong input.
-        applyingSelection = true
         if let id = selectedCameraID, !cameras.contains(where: { $0.uniqueID == id }) {
             selectedCameraID = nil
         }
         if let id = selectedMicrophoneID, !microphones.contains(where: { $0.uniqueID == id }) {
             selectedMicrophoneID = nil
         }
-        applyingSelection = false
         if let id = selectedCameraID {
             CameraPreviewService.shared.setRecorderCamera(deviceID: id)
         }
@@ -205,7 +202,6 @@ final class RecordingStudioService: ObservableObject {
 
     private func applyCameraSelection() {
         UserDefaults.standard.set(selectedCameraID ?? "", forKey: DefaultsKey.recorderCameraDeviceID)
-        guard !applyingSelection else { return }
         if let id = selectedCameraID {
             CameraPreviewService.shared.setRecorderCamera(deviceID: id)
             if isVisible { showCameraBubble() }
@@ -219,8 +215,10 @@ final class RecordingStudioService: ObservableObject {
         let defaults = UserDefaults.standard
         defaults.set(selectedMicrophoneID ?? "", forKey: DefaultsKey.recorderMicrophoneDeviceID)
         defaults.set(selectedMicrophoneID != nil, forKey: DefaultsKey.recorderMicrophone)
-        guard !applyingSelection else { return }
         permissionHint = nil
+        if selectedMicrophoneID != nil, Permissions.shared.microphone == .undetermined {
+            Permissions.shared.requestMicrophone()
+        }
         syncMetering()
     }
 
@@ -270,7 +268,7 @@ final class RecordingStudioService: ObservableObject {
             permissions.requestAccessibility()
             return
         }
-        if let cameraID = selectedCameraID {
+        if mode != .window, let cameraID = selectedCameraID {
             switch permissions.camera {
             case .granted:
                 CameraPreviewService.shared.setRecorderCamera(deviceID: cameraID)
@@ -289,8 +287,7 @@ final class RecordingStudioService: ObservableObject {
         }
         if mode == .window, selectedCameraID != nil {
             // A single-window stream cannot include a separate camera panel.
-            permissionHint = "Camera works with Area or Entire screen, not a single window. The camera was turned off for this recording."
-            selectedCameraID = nil
+            CameraPreviewService.shared.setRecorderPreview(false)
         }
         guard RecorderSupport.canStart(freeBytes: RecorderTakeStore.shared.freeBytes()) else {
             permissionHint = "Not enough free disk space to record."

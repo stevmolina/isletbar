@@ -102,7 +102,7 @@ struct RecordingStudioView: View {
     private var modeCaption: String {
         switch service.mode {
         case .area: return "Drag over the part of the screen to record."
-        case .window: return "Click the window to record."
+        case .window: return "Click a window to record. Camera is unavailable in this mode."
         case .entireScreen: return "Records the screen under the pointer."
         }
     }
@@ -148,7 +148,7 @@ struct RecordingStudioView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             if service.selectedCameraID != nil {
-                Text(camera.isRecorderPreview && camera.state == .running ? "On screen — drag it" : "Starting…")
+                Text(camera.isRecorderPreview && camera.state == .running ? "Drag to move" : "Starting…")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

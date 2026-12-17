@@ -372,6 +372,7 @@ final class ScreenRecorderService: ObservableObject {
     private enum StopIntent {
         case deliver, discard, restart
     }
+    private var restartWithCamera = false
     private var stopIntent: StopIntent = .deliver
     private var indicator: RecorderIndicator?
     @Published private(set) var recoverableAudio: [RecorderTakeStore.Take] = []
@@ -702,9 +703,9 @@ final class ScreenRecorderService: ObservableObject {
             guard let self else { return }
             QuickToolHUD.show(icon: "mic.slash", message: self.strings.microphoneUnavailableHUD)
         }
-        session.onMicrophoneLevel = { [weak self] level in
+        session.onMicrophoneLevel = { [weak self, weak session] level in
             DispatchQueue.main.async {
-                guard let self, self.session === session else { return }
+                guard let self, let session, self.session === session else { return }
                 self.microphoneLevel = level
                 self.indicator?.update(level: level)
             }
@@ -838,22 +839,23 @@ final class ScreenRecorderService: ObservableObject {
     /// Restart throws the current take away, so it asks first, like Discard.
     /// The new recording keeps the same region and sound choices.
     func requestRestart() {
-        guard isRecording, session != nil, !isFinishing else { return }
+        guard isRecording, let session, !isFinishing else { return }
         confirmDestructive(title: "Restart recording?",
                            message: "The current recording will be deleted and a new one started with the same setup.",
-                           button: "Restart") { [weak self] in
-            guard let self, self.isRecording, self.session != nil else { return }
+                           button: "Restart") { [weak self, weak session] in
+            guard let self, let session, self.session === session, self.isRecording, !self.isFinishing else { return }
+            self.restartWithCamera = CameraPreviewService.shared.isRecorderPreview
             self.stopIntent = .restart
             self.stop()
         }
     }
 
     func requestDiscard() {
-        guard session != nil, !isFinishing else { return }
+        guard isRecording, let session, !isFinishing else { return }
         confirmDestructive(title: "Discard recording?",
                            message: "This recording has not been saved anywhere yet.",
-                           button: "Discard") { [weak self] in
-            guard let self, self.session != nil else { return }
+                           button: "Discard") { [weak self, weak session] in
+            guard let self, let session, self.session === session, self.isRecording, !self.isFinishing else { return }
             self.stopIntent = .discard
             self.stop()
         }
@@ -873,14 +875,14 @@ final class ScreenRecorderService: ObservableObject {
     }
 
     private func restartActiveRecording() {
-        if RecordingStudioService.shared.selectedCameraID != nil, activeRegion?.windowID == nil {
-            CameraPreviewService.shared.setRecorderPreview(true)
-        }
         if let region = activeRegion {
             let options = RecorderSelectionAudioOptions()
             options.systemAudio = activeAudioOptions?.systemAudio ?? options.systemAudio
             options.microphone = activeAudioOptions?.microphone ?? options.microphone
             record(region, audioOptions: options)
+            if hasActiveCapture, restartWithCamera, region.windowID == nil {
+                CameraPreviewService.shared.setRecorderPreview(true)
+            }
         } else if let audio = activeAudioOptions {
             recordAudio(systemAudio: audio.systemAudio, microphone: audio.microphone)
         }

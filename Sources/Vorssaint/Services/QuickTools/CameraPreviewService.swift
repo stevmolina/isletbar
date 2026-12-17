@@ -328,7 +328,7 @@ final class CameraPreviewService: ObservableObject {
     }
 
     private func preferredDevice() -> AVCaptureDevice? {
-        if let recorderCameraDeviceID,
+        if isRecorderPreview, let recorderCameraDeviceID,
            let chosen = devices.first(where: { $0.uniqueID == recorderCameraDeviceID }) {
             return chosen
         }
