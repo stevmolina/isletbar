@@ -401,4 +401,3 @@ private final class MicrophoneLevelMeter: NSObject, AVCaptureAudioDataOutputSamp
         DispatchQueue.main.async { [weak self] in self?.onLevel?(value) }
     }
 }
-
