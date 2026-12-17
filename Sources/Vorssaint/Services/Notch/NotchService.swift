@@ -2133,7 +2133,7 @@ final class NotchService: ObservableObject {
             case .keepAwake: KeepAwakeManager.shared.toggle()
             case .microphone: MicMuteService.shared.toggle()
             case .screenshot: perform { ScreenshotService.shared.capture() }
-            case .recording: perform { ScreenRecorderService.shared.toggle() }
+            case .recording: toggleRecordingStudio()
             case .speedTest: showMetric(.network)
             case .panel: openAppPanel()
             case .mixer: select(.mixer)
@@ -2143,6 +2143,14 @@ final class NotchService: ObservableObject {
             case .commandBar: perform { CommandBarService.shared.show() }
             case .scratchpad: openScratchpad()
             case .volume, .brightness, .keyboardLight: select(.controls)
+            }
+        }
+    }
+
+    func toggleRecordingStudio() {
+        perform {
+            if !ScreenRecorderService.shared.stopOrCancelActiveCapture() {
+                RecordingStudioService.shared.toggle()
             }
         }
     }

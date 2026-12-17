@@ -575,7 +575,7 @@ private struct NotchRecorderButton: View {
         NotchActionTile(symbol: recorder.isRecording ? "stop.circle.fill" : "record.circle",
                         title: FeatureStrings.recorder(l10n.language).pageTitle,
                         active: recorder.isRecording, accent: .alert) {
-            service.perform { recorder.toggle() }
+            service.toggleRecordingStudio()
         }
     }
 }
