@@ -212,6 +212,7 @@ struct MetricsTests {
             }),
             ("plugins", { NotchPluginTests.run(suite) }),
             ("recording", {
+                RecordingStudioTests.run(suite)
                 RecorderPreparationTests.run(suite)
                 RecorderSampleTimingTests.run(suite)
                 RecorderWriterTests.run(suite)

@@ -107,6 +107,19 @@ final class CameraPreviewService: ObservableObject {
     }
 
     @Published private(set) var isRecorderPreview = false
+    /// The camera the Recording Studio chose, kept across presentations so
+    /// the bubble always opens on the device the last recording picked.
+    private(set) var recorderCameraDeviceID: String?
+
+    /// Remembers the studio's camera and, when the bubble is already up,
+    /// switches it live.
+    func setRecorderCamera(deviceID: String?) {
+        recorderCameraDeviceID = deviceID
+        guard isRecorderPreview, let deviceID,
+              let device = devices.first(where: { $0.uniqueID == deviceID })
+        else { return }
+        activateCamera(device, rememberChoice: true)
+    }
 
     func setRecorderPreview(_ enabled: Bool) {
         guard enabled != isRecorderPreview else { return }
@@ -315,6 +328,10 @@ final class CameraPreviewService: ObservableObject {
     }
 
     private func preferredDevice() -> AVCaptureDevice? {
+        if isRecorderPreview, let recorderCameraDeviceID,
+           let chosen = devices.first(where: { $0.uniqueID == recorderCameraDeviceID }) {
+            return chosen
+        }
         if let preferred = AVCaptureDevice.userPreferredCamera,
            devices.contains(where: { $0.uniqueID == preferred.uniqueID }) {
             return preferred
@@ -400,14 +417,23 @@ final class CameraPreviewService: ObservableObject {
 
     /// Near the top center of the screen with the mouse, where the camera
     /// sits, so the eyes stay close to the lens while checking the image.
+    /// As a recorder bubble it sits in the bottom-right corner instead, the
+    /// spot presenters park their camera, and stays draggable from there.
     private func position(_ panel: NSPanel) {
         panel.contentViewController?.view.layoutSubtreeIfNeeded()
         let size = panel.contentViewController?.view.fittingSize ?? NSSize(width: 320, height: 240)
         let screen = NSScreen.pointerVisibleFrame
-        let x = screen.midX - size.width / 2
-        let y = screen.maxY - size.height - 48
+        let x: CGFloat
+        let y: CGFloat
+        if isRecorderPreview {
+            x = screen.maxX - size.width - 24
+            y = screen.minY + 24
+        } else {
+            x = screen.midX - size.width / 2
+            y = screen.maxY - size.height - 48
+        }
         panel.setFrame(NSRect(x: max(screen.minX + 16, min(x, screen.maxX - size.width - 16)),
-                              y: max(screen.minY + 16, y),
+                              y: max(screen.minY + 16, min(y, screen.maxY - size.height - 16)),
                               width: size.width,
                               height: size.height),
                        display: true,

@@ -68,25 +68,30 @@ private final class RecorderSession: NSObject, RecorderCaptureEngineDelegate, @u
 
     var onUnexpectedStop: ((RecorderFailure) -> Void)?
     var onMicrophoneUnavailable: (() -> Void)?
+    var onMicrophoneLevel: ((Double) -> Void)?
 
     init(take: RecorderTakeStore.Take,
           region: RecorderSupport.Region?,
           writer: RecorderWriter,
           pauseClock: RecorderPauseClock,
           capturesSystemAudio: Bool,
-          capturesMicrophone: Bool) {
+          capturesMicrophone: Bool,
+          microphoneDeviceID: String? = nil) {
         self.take = take
         self.region = region
         self.writer = writer
         self.pauseClock = pauseClock
         self.capturesSystemAudio = capturesSystemAudio
-        microphone = capturesMicrophone ? RecorderMicrophoneCapture() : nil
+        microphone = capturesMicrophone ? RecorderMicrophoneCapture(deviceID: microphoneDeviceID) : nil
         pointer = region.map { RecorderPointerSampler(region: $0, pauseClock: pauseClock) }
         typing = region == nil ? nil : RecorderTypingSampler(pauseClock: pauseClock)
         super.init()
         engine.delegate = self
         microphone?.onSample = { [weak self] sampleBuffer in
             self?.append(sampleBuffer, kind: .microphone)
+        }
+        microphone?.onLevel = { [weak self] level in
+            self?.onMicrophoneLevel?(level)
         }
         if isAudioOnly {
             microphone?.onUnavailable = { [weak self] in
@@ -355,7 +360,20 @@ final class ScreenRecorderService: ObservableObject {
     @Published private(set) var isRecording = false
     @Published private(set) var isPaused = false
     @Published private(set) var elapsedSeconds = 0
+    /// The voice level while recording, for the toolbar and the notch.
+    @Published private(set) var microphoneLevel: Double = 0
     private var session: RecorderSession?
+    /// What the running recording was started with, so Restart can begin the
+    /// same recording again without the person picking anything twice.
+    private var activeRegion: RecorderSupport.Region?
+    private var activeAudioOptions: (systemAudio: Bool, microphone: Bool)?
+    /// How the current stop should end: keep the take, drop it, or drop it
+    /// and start the same recording again.
+    private enum StopIntent {
+        case deliver, discard, restart
+    }
+    private var restartWithCamera = false
+    private var stopIntent: StopIntent = .deliver
     private var indicator: RecorderIndicator?
     @Published private(set) var recoverableAudio: [RecorderTakeStore.Take] = []
     private var recoveryRefresh = 0
@@ -497,8 +515,11 @@ final class ScreenRecorderService: ObservableObject {
                 self.report(.writerFailed)
                 return
             }
+            self.activeRegion = nil
+            self.activeAudioOptions = (systemAudio, microphone)
             let session = RecorderSession(take: take, region: nil, writer: writer,
-                pauseClock: clock, capturesSystemAudio: systemAudio, capturesMicrophone: microphone)
+                pauseClock: clock, capturesSystemAudio: systemAudio, capturesMicrophone: microphone,
+                microphoneDeviceID: Self.savedMicrophoneDeviceID())
             self.startPreparedRecording(session, frameRate: 1, capturesSystemAudio: systemAudio,
                                         generation: generation)
         }
@@ -549,9 +570,9 @@ final class ScreenRecorderService: ObservableObject {
         guard prepareForSelection() else { return }
         // A single-window stream cannot include a separate camera panel.
         if region.windowID != nil { CameraPreviewService.shared.setRecorderPreview(false) }
-        let indicator = RecorderIndicator(
-            onPause: { [weak self] in self?.togglePause() },
-            onStop: { [weak self] in self?.stop() })
+        activeRegion = region
+        activeAudioOptions = (audioOptions.systemAudio, audioOptions.microphone)
+        let indicator = makeIndicator()
         indicator.showRegionGuide(for: region)
         self.indicator = indicator
         pendingStartGeneration &+= 1
@@ -658,7 +679,8 @@ final class ScreenRecorderService: ObservableObject {
             }
             let session = RecorderSession(take: take, region: region, writer: writer,
                                           pauseClock: pauseClock, capturesSystemAudio: capturesSystemAudio,
-                                          capturesMicrophone: capturesMicrophone)
+                                          capturesMicrophone: capturesMicrophone,
+                                          microphoneDeviceID: Self.savedMicrophoneDeviceID())
             self.startPreparedRecording(session, frameRate: frameRate,
                                         capturesSystemAudio: capturesSystemAudio, generation: generation)
         }
@@ -681,15 +703,20 @@ final class ScreenRecorderService: ObservableObject {
             guard let self else { return }
             QuickToolHUD.show(icon: "mic.slash", message: self.strings.microphoneUnavailableHUD)
         }
+        session.onMicrophoneLevel = { [weak self, weak session] level in
+            DispatchQueue.main.async {
+                guard let self, let session, self.session === session else { return }
+                self.microphoneLevel = level
+                self.indicator?.update(level: level)
+            }
+        }
         self.session = session
 
         // The indicator goes up BEFORE the stream is asked to start, because
         // the capture filter names the windows it leaves out and can only name
         // the ones that already exist. Everything else this app shows stays in
         // the picture.
-        let indicator = indicator ?? RecorderIndicator(
-            onPause: { [weak self] in self?.togglePause() },
-            onStop: { [weak self] in self?.stop() })
+        let indicator = indicator ?? makeIndicator()
         indicator.show(on: region.flatMap { region in NSScreen.screens.first { $0.displayID == region.displayID } },
                        tooltip: strings.indicatorTooltip,
                        pauseTooltip: strings.pauseButton,
@@ -713,6 +740,7 @@ final class ScreenRecorderService: ObservableObject {
                 .map(Int.init))
             // Keep scripts private even when screenshots include the notch.
             chrome.formUnion(NotchService.shared.captureChromeWindowIDs.map(Int.init))
+            chrome.formUnion(RecordingStudioService.shared.excludedWindowNumbers)
             chrome.formUnion(indicator.excludedWindowNumbers)
             if let number = QuickToolHUD.currentWindowNumber { chrome.insert(number) }
             let failure = await session.start(frameRate: frameRate,
@@ -795,6 +823,71 @@ final class ScreenRecorderService: ObservableObject {
         indicator?.update(paused: isPaused)
     }
 
+    private func makeIndicator() -> RecorderIndicator {
+        RecorderIndicator(
+            onPause: { [weak self] in self?.togglePause() },
+            onStop: { [weak self] in self?.stop() },
+            onRestart: { [weak self] in self?.requestRestart() },
+            onDiscard: { [weak self] in self?.requestDiscard() })
+    }
+
+    static func savedMicrophoneDeviceID() -> String? {
+        let id = UserDefaults.standard.string(forKey: DefaultsKey.recorderMicrophoneDeviceID) ?? ""
+        return id.isEmpty ? nil : id
+    }
+
+    /// Restart throws the current take away, so it asks first, like Discard.
+    /// The new recording keeps the same region and sound choices.
+    func requestRestart() {
+        guard isRecording, let session, !isFinishing else { return }
+        confirmDestructive(title: "Restart recording?",
+                           message: "The current recording will be deleted and a new one started with the same setup.",
+                           button: "Restart") { [weak self, weak session] in
+            guard let self, let session, self.session === session, self.isRecording, !self.isFinishing else { return }
+            self.restartWithCamera = CameraPreviewService.shared.isRecorderPreview
+            self.stopIntent = .restart
+            self.stop()
+        }
+    }
+
+    func requestDiscard() {
+        guard isRecording, let session, !isFinishing else { return }
+        confirmDestructive(title: "Discard recording?",
+                           message: "This recording has not been saved anywhere yet.",
+                           button: "Discard") { [weak self, weak session] in
+            guard let self, let session, self.session === session, self.isRecording, !self.isFinishing else { return }
+            self.stopIntent = .discard
+            self.stop()
+        }
+    }
+
+    private func confirmDestructive(title: String, message: String, button: String,
+                                    action: @escaping () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: button)
+        alert.addButton(withTitle: strings.cancelButton)
+        NonModalAlert.present(alert) { response in
+            if response == .alertFirstButtonReturn { action() }
+        }
+    }
+
+    private func restartActiveRecording() {
+        if let region = activeRegion {
+            let options = RecorderSelectionAudioOptions()
+            options.systemAudio = activeAudioOptions?.systemAudio ?? options.systemAudio
+            options.microphone = activeAudioOptions?.microphone ?? options.microphone
+            record(region, audioOptions: options)
+            if hasActiveCapture, restartWithCamera, region.windowID == nil {
+                CameraPreviewService.shared.setRecorderPreview(true)
+            }
+        } else if let audio = activeAudioOptions {
+            recordAudio(systemAudio: audio.systemAudio, microphone: audio.microphone)
+        }
+    }
+
     /// A recording that fills the disk is a much worse failure than one that
     /// stopped early, so the free space is checked while it runs. Asking the
     /// system how much room is left has to account for purgeable files, which
@@ -856,6 +949,19 @@ final class ScreenRecorderService: ObservableObject {
                             cancelsAudioStartup: Bool, reason: String?) {
         self.session = nil
         isFinishing = false
+        microphoneLevel = 0
+        let intent = stopIntent
+        stopIntent = .deliver
+        if intent != .deliver, !isTerminating {
+            if session.isAudioOnly {
+                RecorderTakeStore.shared.finishAudioCapture(session.take, written: false)
+            }
+            RecorderTakeStore.shared.delete(session.take)
+            refreshRecoverableAudio()
+            sweepTakes()
+            if intent == .restart { restartActiveRecording() }
+            return
+        }
         if isTerminating, session.isAudioOnly {
             // A session may have received samples before its start callback
             // reached the UI. Keep the finalized private master for recovery.
@@ -909,6 +1015,7 @@ final class ScreenRecorderService: ObservableObject {
     private func endRecordingSurfaces() {
         isRecording = false
         isPaused = false
+        microphoneLevel = 0
         elapsedTimer?.invalidate()
         elapsedTimer = nil
         if let sleepActivity {

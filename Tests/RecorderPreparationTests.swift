@@ -82,7 +82,8 @@ enum RecorderPreparationTests {
         let isAudioOnly: Bool
         init(take: RecorderTakeStore.Take, region: RecorderSupport.Region?,
              writer: RecorderWriter, pauseClock: RecorderPauseClock,
-             capturesSystemAudio: Bool, capturesMicrophone: Bool) {
+             capturesSystemAudio: Bool, capturesMicrophone: Bool,
+             microphoneDeviceID: String? = nil) {
             self.writer = writer
             isAudioOnly = region == nil
         }
@@ -91,6 +92,9 @@ enum RecorderPreparationTests {
     class Fixture {
         var session: RecorderSession?
         var indicator: Indicator? = Indicator()
+        var activeRegion: RecorderSupport.Region?
+        var activeAudioOptions: (systemAudio: Bool, microphone: Bool)?
+        static func savedMicrophoneDeviceID() -> String? { nil }
         var isRecording = false
         var isFinishing = false
         var isTerminating = false

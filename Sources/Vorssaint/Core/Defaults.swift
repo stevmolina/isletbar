@@ -810,6 +810,11 @@ enum DefaultsKey {
     static let recorderGIFFrameRate = "recorderGIFFrameRate"
     static let recorderEditorPresets = "recorderEditorPresets"
     static let recorderSharingEnabled = "recorderSharingEnabled"
+    // Recording Studio choices: empty device id means Off. The mode is a
+    // RecordingStudioMode raw value.
+    static let recorderCameraDeviceID = "recorderCameraDeviceID"
+    static let recorderMicrophoneDeviceID = "recorderMicrophoneDeviceID"
+    static let recorderStudioMode = "recorderStudioMode"
     static let panelUtilityScreenRecorder = "panelUtilityScreenRecorder"
     static let panelUtilityPortManager = "panelUtilityPortManager"
 
@@ -1997,6 +2002,9 @@ enum Defaults {
         DefaultsKey.recorderGIFFrameRate: 12,
         DefaultsKey.recorderEditorPresets: Data(),
         DefaultsKey.recorderSharingEnabled: true,
+        DefaultsKey.recorderCameraDeviceID: "",
+        DefaultsKey.recorderMicrophoneDeviceID: "",
+        DefaultsKey.recorderStudioMode: "entireScreen",
         DefaultsKey.panelUtilityScreenRecorder: true,
         DefaultsKey.panelUtilityPortManager: true,
         DefaultsKey.screenshotShowCaptureMenuOnShortcut: true,

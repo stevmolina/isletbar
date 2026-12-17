@@ -327,8 +327,19 @@ final class RecorderMicrophoneCapture: NSObject,
                                        AVCaptureAudioDataOutputSampleBufferDelegate,
                                        @unchecked Sendable {
     var onSample: ((CMSampleBuffer) -> Void)?
+    /// The smoothed level of the voice, for the recording toolbar's meter.
+    var onLevel: ((Double) -> Void)?
     /// Runtime failures stop an audio-only take instead of silently dropping voice.
     var onUnavailable: (() -> Void)?
+
+    /// The studio's chosen microphone, or nil for the system default.
+    private let deviceID: String?
+    private var smoothedLevel = 0.0
+
+    init(deviceID: String? = nil) {
+        self.deviceID = deviceID
+        super.init()
+    }
 
     private let queue = DispatchQueue(label: "com.vorssaint.recorder.microphone",
                                       qos: .userInitiated)
@@ -376,7 +387,12 @@ final class RecorderMicrophoneCapture: NSObject,
 
     private func configureIfNeeded() -> Bool {
         if configured { return true }
-        guard let device = AVCaptureDevice.default(for: .audio),
+        let chosen = deviceID.flatMap { id in
+            AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external],
+                                             mediaType: .audio, position: .unspecified)
+                .devices.first { $0.uniqueID == id }
+        }
+        guard let device = chosen ?? AVCaptureDevice.default(for: .audio),
               let input = try? AVCaptureDeviceInput(device: device)
         else { return false }
 
@@ -411,9 +427,44 @@ final class RecorderMicrophoneCapture: NSObject,
         guard let synchronized = RecorderSampleTiming.converted(sampleBuffer,
             from: sourceClock, to: targetClock)
         else { return }
+        // The level reads the raw buffer, whose samples keep the device's own
+        // clock; loudness does not care which clock the writer uses.
+        let level = RecorderAudioLevel.level(of: sampleBuffer)
+        smoothedLevel = max(level, smoothedLevel * 0.82)
+        onLevel?(smoothedLevel)
         onSample?(synchronized)
     }
 
+}
+
+/// Peak level of one audio buffer, normalized so ordinary speech lands in
+/// the middle of the bar. Shared by the studio meter and the recorder.
+enum RecorderAudioLevel {
+    static func level(of sampleBuffer: CMSampleBuffer) -> Double {
+        guard CMSampleBufferIsValid(sampleBuffer),
+              let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { return 0 }
+        var length = 0
+        var dataPointer: UnsafeMutablePointer<Int8>?
+        guard CMBlockBufferGetDataPointer(blockBuffer, atOffset: 0,
+                                          lengthAtOffsetOut: nil,
+                                          totalLengthOut: &length,
+                                          dataPointerOut: &dataPointer) == kCMBlockBufferNoErr,
+              let dataPointer, length > 0 else { return 0 }
+        // The captures that feed this ask for Float32 PCM, interleaved or
+        // not; the peak over the raw floats is format-enough for a meter.
+        let count = length / MemoryLayout<Float>.size
+        guard count > 0 else { return 0 }
+        var peak: Float = 0
+        dataPointer.withMemoryRebound(to: Float.self, capacity: count) { samples in
+            for index in 0..<count {
+                let magnitude = abs(samples[index])
+                if magnitude > peak { peak = magnitude }
+            }
+        }
+        // -50 dB reads as silence, -6 dB as full scale.
+        let decibels = 20 * log10(max(peak, 0.000_01))
+        return min(1, max(0, (Double(decibels) + 50) / 44))
+    }
 }
 
 // MARK: - Stream callbacks
