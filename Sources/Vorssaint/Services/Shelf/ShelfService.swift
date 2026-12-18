@@ -254,7 +254,7 @@ final class ShelfService: ObservableObject {
     private var promiseTransfers: [UUID: (target: UUID?, transfer: ShelfFilePromiseTransfer, additions: [Item])] = [:]
 
     private let tempDir: URL = {
-        let id = Bundle.main.bundleIdentifier ?? "com.vorssaint.utils"
+        let id = Bundle.main.bundleIdentifier ?? "com.stevmolina.isletbar"
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("VorssaintShelf", isDirectory: true)
             .appendingPathComponent(id, isDirectory: true)
@@ -272,20 +272,20 @@ final class ShelfService: ObservableObject {
     /// Writes coalesce per mutation cycle already; the JSON encode itself
     /// also stays off the main thread (a full shelf of large texts is real
     /// work), serialized so blobs land in mutation order.
-    private static let persistQueue = DispatchQueue(label: "com.vorssaint.utils.shelf-persist",
+    private static let persistQueue = DispatchQueue(label: "com.stevmolina.isletbar.shelf-persist",
                                                     qos: .utility)
 
     // File providers may block for seconds. Keep all drag metadata reads off
     // the main thread and bound the number of outstanding reads on slow volumes.
     /// The single queue every shelf file check runs on: drag preparation and
     /// the Open/Reveal/Share actions share it, off the main thread.
-    private static let fileResolutionQueue = DispatchQueue(label: "com.vorssaint.utils.shelf-file-resolution",
+    private static let fileResolutionQueue = DispatchQueue(label: "com.stevmolina.isletbar.shelf-file-resolution",
                                                            qos: .userInitiated)
 
     /// The Open With rows of a tile menu ask Launch Services about every file
     /// and read each application's name from disk; that work runs here, off
     /// the main thread, before the menu is built.
-    private static let menuPreparationQueue = DispatchQueue(label: "com.vorssaint.utils.shelf-menu-preparation",
+    private static let menuPreparationQueue = DispatchQueue(label: "com.stevmolina.isletbar.shelf-menu-preparation",
                                                             qos: .userInitiated)
 
     private var persistScheduled = false

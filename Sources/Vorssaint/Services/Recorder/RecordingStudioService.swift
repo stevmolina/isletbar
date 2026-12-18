@@ -259,12 +259,12 @@ final class RecordingStudioService: ObservableObject {
         permissions.refresh()
 
         guard permissions.screenRecording else {
-            permissionHint = "Vorssaint needs Screen Recording access to record."
+            permissionHint = "Isletbar needs Screen Recording access to record."
             permissions.requestScreenRecording()
             return
         }
         guard permissions.accessibility else {
-            permissionHint = "Vorssaint needs Accessibility access to pick what to record."
+            permissionHint = "Isletbar needs Accessibility access to pick what to record."
             permissions.requestAccessibility()
             return
         }
@@ -341,7 +341,7 @@ final class RecordingStudioService: ObservableObject {
 private final class MicrophoneLevelMeter: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     var onLevel: ((Double) -> Void)?
 
-    private let queue = DispatchQueue(label: "com.vorssaint.recorder.studio-meter", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "com.stevmolina.isletbar.recorder.studio-meter", qos: .userInitiated)
     private var session: AVCaptureSession?
     private var deviceID: String?
     private var smoothed = 0.0

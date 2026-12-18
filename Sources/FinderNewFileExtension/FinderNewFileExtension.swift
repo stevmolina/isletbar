@@ -88,7 +88,7 @@ final class FinderNewFileExtension: FIFinderSync {
         configuration.addsToRecentItems = false
         configuration.promptsUserIfNeeded = false
         NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: configuration) { _, error in
-            if let error { NSLog("Vorssaint Finder action could not open its host: %@", error.localizedDescription) }
+            if let error { NSLog("Isletbar Finder action could not open its host: %@", error.localizedDescription) }
         }
     }
 }

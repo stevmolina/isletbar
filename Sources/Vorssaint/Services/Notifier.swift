@@ -7,11 +7,11 @@ import UserNotifications
 
 enum Notifier {
     static let whatsAppOrganizerUndoActionIdentifier =
-        "com.vorssaint.notification.whatsapp-organizer.undo"
+        "com.stevmolina.isletbar.notification.whatsapp-organizer.undo"
     private static let whatsAppOrganizerTransactionKey =
-        "com.vorssaint.notification.whatsapp-organizer.transaction"
+        "com.stevmolina.isletbar.notification.whatsapp-organizer.transaction"
     private static let whatsAppOrganizerCategoryIdentifier =
-        "com.vorssaint.notification.whatsapp-organizer"
+        "com.stevmolina.isletbar.notification.whatsapp-organizer"
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "vorssaint",
                                     category: "notifications")
 

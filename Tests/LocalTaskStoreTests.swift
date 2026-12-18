@@ -13,7 +13,7 @@ enum LocalTaskStoreTests {
         }
 
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("com.vorssaint.tests.tasks-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("com.stevmolina.isletbar.tests.tasks-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("tasks.json")
 
@@ -158,7 +158,7 @@ enum LocalTaskStoreTests {
                      "rows swap only on the same day or both without a date")
 
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("com.vorssaint.tests.order-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("com.stevmolina.isletbar.tests.order-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("tasks.json")
         let store = LocalTaskStore(fileURL: file, calendar: calendar)
@@ -196,7 +196,7 @@ enum LocalTaskStoreTests {
     /// they were, and survives a relaunch.
     static func setOrder(_ suite: TestSuite, now: Date, calendar: Calendar) {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("com.vorssaint.tests.setorder-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("com.stevmolina.isletbar.tests.setorder-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("tasks.json")
         let store = LocalTaskStore(fileURL: file, calendar: calendar)

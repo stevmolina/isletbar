@@ -107,6 +107,7 @@ struct MenuPanelView: View {
         return max(360, ((anchored ?? NSScreen.withMenuBar)?.visibleFrame.height ?? 760) - 28)
     }
 
+    @State private var showProviders = false
     var body: some View {
         Group {
             if let notchSize {
@@ -214,7 +215,7 @@ struct MenuPanelView: View {
 
             OverlayScrollView(measuredHeight: $navigableContentHeight) {
                 VStack(alignment: .leading, spacing: 12) {
-                    section(for: activeSection, collapsible: false)
+                    if showProviders { IsletProviderPanel() } else { section(for: activeSection, collapsible: false) }
                 }
                 .frame(width: 308)
             }
@@ -458,6 +459,9 @@ struct MenuPanelView: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
+            if notchSize == nil && selectedMetric == nil {
+                footerButton(showProviders ? "Back" : "AI", systemImage: showProviders ? "chevron.left" : "chart.bar") { showProviders.toggle() }
+            }
             footerButton(l10n.s.panelSettings,
                          systemImage: "gearshape",
                          horizontalPadding: 7) {

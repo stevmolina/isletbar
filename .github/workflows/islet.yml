@@ -1,0 +1,35 @@
+name: Isletbar proof
+on:
+  push:
+    branches: [isletbar]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          swiftc Sources/Vorssaint/Services/IsletProviders/*.swift Tools/ProviderChecks.swift -o "$RUNNER_TEMP/checks"
+          "$RUNNER_TEMP/checks"
+      - run: bash Tools/build-tokscale.sh
+      - run: ./build.sh
+      - run: |
+          ./build/Isletbar --selftest
+          codesign --verify --deep --strict build/stage/Isletbar.app
+          "$RUNNER_TEMP/checks" "$PWD/build/stage/Isletbar.app/Contents/MacOS/tokscale"
+      - run: |
+          brew install cliclick
+          bash Tools/islet-smoke.sh build/stage/Isletbar.app out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Isletbar
+          path: |
+            out/*.png
+            out/recording.mov
+            out/steps.log
+            build/AppIcon.iconset/icon_512x512.png

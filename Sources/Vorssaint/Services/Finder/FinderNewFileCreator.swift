@@ -72,7 +72,7 @@ enum FinderNewFileCreator {
         // Stage once on the destination volume, in a newly owned directory.
         // If the write fails, only the staging paths are cleaned up. Never
         // unlink a candidate final name: another process might own it.
-        let staging = directory.appendingPathComponent(".vorssaint-new-file-\(UUID().uuidString)", isDirectory: true)
+        let staging = directory.appendingPathComponent(".isletbar-new-file-\(UUID().uuidString)", isDirectory: true)
         let staged = staging.appendingPathComponent("content")
         try withPath(staging) { path in
             guard Darwin.mkdir(path, 0o700) == 0 else { throw posixError(errno, at: staging) }
@@ -166,7 +166,7 @@ enum FinderNewFileTemplateStore {
 /// A teardown invalidates queued work even if the feature is resumed later.
 /// The lock protects admission only; never hold it over disk I/O.
 final class FinderNewFileIO {
-    private let queue = DispatchQueue(label: "com.vorssaint.finder-new-file.io", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "com.stevmolina.isletbar.finder-new-file.io", qos: .userInitiated)
     private let lock = NSLock()
     private let pending = DispatchGroup()
     private var generation: UUID? = UUID()

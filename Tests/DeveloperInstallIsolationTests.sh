@@ -44,10 +44,10 @@ for DEV in 1 0; do
             [[ "$(cat "$install_test_dir/Applications/$name.app/content")" == original ]]
         done
     else
-        [[ "${stopped[*]}" == 'Vorssaint Vorss VorssaintUtils' ]]
+        [[ "${stopped[*]}" == 'Isletbar Vorss VorssaintUtils' ]]
         [[ ! -e "$install_test_dir/Applications/Vorss.app" ]]
-        [[ ! -e "$install_test_dir/Applications/Vorssaint Utils.app" ]]
-        [[ "$(cat "$install_test_dir/Applications/Vorssaint (Developer).app/content")" == original ]]
+        [[ ! -e "$install_test_dir/Applications/Isletbar Utils.app" ]]
+        [[ "$(cat "$install_test_dir/Applications/Isletbar (Developer).app/content")" == original ]]
     fi
 done
 print 'DEVELOPER INSTALL ISOLATION TESTS OK'

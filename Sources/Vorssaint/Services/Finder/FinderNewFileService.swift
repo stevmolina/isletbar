@@ -98,20 +98,20 @@ enum FinderNewFileService {
     /// Only an explicit Clear all permissions/uninstall may change it.
     static func clearExtensionPermission() -> Bool {
         #if VORSSAINT_DEVELOPMENT
-        let id = "com.vorssaint.utils.dev.finder-new-file"
+        let id = "com.stevmolina.isletbar.dev.finder-new-file"
         #else
-        let id = "com.vorssaint.utils.finder-new-file"
+        let id = "com.stevmolina.isletbar.finder-new-file"
         #endif
         // Use the exact identifier and verify the system election, rather
         // than relying on a potentially stale FinderSync enablement query.
         let ignored = FinderNewFileExtensionElection.ensureIgnored(identifier: id) { arguments in
             let result = Shell.run("/usr/bin/pluginkit", arguments)
             if result.status != 0 {
-                NSLog("Vorssaint Finder extension reset failed (%d): %@", result.status, result.output)
+                NSLog("Isletbar Finder extension reset failed (%d): %@", result.status, result.output)
             }
             return result
         }
-        NSLog("Vorssaint Finder extension reset for %@: %@", id, ignored ? "confirmed" : "unconfirmed")
+        NSLog("Isletbar Finder extension reset for %@: %@", id, ignored ? "confirmed" : "unconfirmed")
         return ignored
     }
 
@@ -121,7 +121,7 @@ enum FinderNewFileService {
         let snapshot = FinderNewFileSnapshot(enabled: enabled, language: language.rawValue,
             entries: enabled ? items.filter(\.isEnabled).map { $0.menuItem(strings) } : [])
         do { try FinderNewFileExchange.publish(snapshot) }
-        catch { NSLog("Vorssaint Finder menu preferences could not be shared: %@", error.localizedDescription) }
+        catch { NSLog("Isletbar Finder menu preferences could not be shared: %@", error.localizedDescription) }
     }
 
     /// Reports the system's enablement state, not whether Finder has launched the extension process.
@@ -137,7 +137,7 @@ enum FinderNewFileService {
         let requests = urls.compactMap { FinderNewFileRequest.decode($0) }
         guard !requests.isEmpty else { return }
         guard FinderNewFileSender.isEmbeddedExtension() else {
-            NSLog("Vorssaint Finder New File: rejected unauthenticated Apple event")
+            NSLog("Isletbar Finder New File: rejected unauthenticated Apple event")
             return
         }
         // Register authenticated requests before a subsequent quit can close
@@ -162,7 +162,7 @@ enum FinderNewFileService {
                     bundledTemplates: Bundle.main.resourceURL?.appendingPathComponent("FinderNewFileTemplates", isDirectory: true))
             } catch {
                 // Do not open a new modal alert while AppKit is quitting.
-                NSLog("Vorssaint Finder New File: creation failed: %@", error.localizedDescription)
+                NSLog("Isletbar Finder New File: creation failed: %@", error.localizedDescription)
                 FinderNewFileIO.onMain {
                     guard !quitting, io.isCurrent(ticket), enabled else { return }
                     showCreationError(error, directory: directory)
