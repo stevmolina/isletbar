@@ -147,6 +147,7 @@ struct RecordingStudioView: View {
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
+            .fixedSize()
             if service.selectedCameraID != nil {
                 Text(camera.isRecorderPreview && camera.state == .running ? "Drag to move" : "Starting…")
                     .font(.caption)
@@ -177,6 +178,7 @@ struct RecordingStudioView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
+                .fixedSize()
             }
             if service.selectedMicrophoneID != nil {
                 MicLevelBar(level: service.micLevel)

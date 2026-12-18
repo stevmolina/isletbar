@@ -128,7 +128,7 @@ final class ThumbnailCache<Key: Hashable, Value: AnyObject>: @unchecked Sendable
     /// of full-size images in memory at once, nor saturate every core.
     private let decodeQueue: OperationQueue = {
         let queue = OperationQueue()
-        queue.name = "com.vorssaint.utils.thumbnail-decodes"
+        queue.name = "com.stevmolina.isletbar.thumbnail-decodes"
         queue.maxConcurrentOperationCount = 2
         queue.qualityOfService = .userInitiated
         return queue
@@ -340,7 +340,7 @@ enum MemoryPressureLevel {
 final class MemoryPressureMonitor {
     private let source: DispatchSourceMemoryPressure
 
-    init(queue: DispatchQueue = DispatchQueue(label: "com.vorssaint.utils.memory-pressure",
+    init(queue: DispatchQueue = DispatchQueue(label: "com.stevmolina.isletbar.memory-pressure",
                                               qos: .utility),
          handler: @escaping (MemoryPressureLevel) -> Void) {
         let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical],

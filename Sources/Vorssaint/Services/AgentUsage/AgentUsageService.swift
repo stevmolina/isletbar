@@ -46,7 +46,7 @@ final class AgentUsageService: ObservableObject {
     /// pause; a launch after a crash reads again only what came after.
     private static let saveInterval: TimeInterval = 5 * 60
 
-    private let queue = DispatchQueue(label: "com.vorssaint.agent-usage", qos: .utility, autoreleaseFrequency: .workItem)
+    private let queue = DispatchQueue(label: "com.stevmolina.isletbar.agent-usage", qos: .utility, autoreleaseFrequency: .workItem)
     private let home = FileManager.default.homeDirectoryForCurrentUser
 
     /// Lets a stop end a first read that is still going on the queue.
@@ -70,7 +70,7 @@ final class AgentUsageService: ObservableObject {
     private var pricesFailed = false
     /// When the list on disk was downloaded; nil until the queue has looked.
     private var pricesSaved: Date?
-    private let claudeAccountQueue = DispatchQueue(label: "com.vorssaint.claude-limits", qos: .utility)
+    private let claudeAccountQueue = DispatchQueue(label: "com.stevmolina.isletbar.claude-limits", qos: .utility)
     private var claudeAccountRequest: AgentClaudeServer.Request?
     private var claudeAccountAttempted = Date.distantPast
     /// Checks in a row that Claude Code did not answer, counted again from
@@ -875,7 +875,7 @@ final class AgentUsageService: ObservableObject {
     // Main thread. Every minute only while the page shows; failures back
     // off, and looking at the page does not bypass that.
     func refreshClaudeLimits(now: Date = Date(), pageShows: Bool = false) {
-        guard claudeLimitsDue(at: now, pageShows: pageShows) else { return }
+        guard UserDefaults.standard.bool(forKey: DefaultsKey.providerAccess), claudeLimitsDue(at: now, pageShows: pageShows) else { return }
         claudeAccountAttempted = now
         claudeAccountChecking = true
         let request = AgentClaudeServer.Request()

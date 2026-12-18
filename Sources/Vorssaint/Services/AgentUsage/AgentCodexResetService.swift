@@ -30,7 +30,7 @@ final class AgentCodexResetService: ObservableObject {
     /// tells whether an unanswered use happened.
     static let retryWindow: TimeInterval = 10 * 60
 
-    private let queue = DispatchQueue(label: "com.vorssaint.codex-resets", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "com.stevmolina.isletbar.codex-resets", qos: .userInitiated)
     private var attempted = Date.distantPast
     /// A Terminal window's PATH, asked of the login shell only when the
     /// person looks again for a Codex that was not found: that runs their
@@ -55,7 +55,7 @@ final class AgentCodexResetService: ObservableObject {
     }
 
     func refresh(searchingShell: Bool = false) {
-        guard !checking, !redeeming else { return }
+        guard UserDefaults.standard.bool(forKey: DefaultsKey.providerAccess), !checking, !redeeming else { return }
         checking = true
         attempted = Date()
         let apps = Self.apps()
@@ -84,7 +84,7 @@ final class AgentCodexResetService: ObservableObject {
     /// Waits behind a check still running, then uses the reset that expires
     /// first, or tries the use that went unanswered again.
     func redeem() {
-        guard !redeeming, let summary, summary.available > 0 else { return }
+        guard UserDefaults.standard.bool(forKey: DefaultsKey.providerAccess), !redeeming, let summary, summary.available > 0 else { return }
         redeeming = true
         let now = Date()
         let attempt = pending.flatMap { now.timeIntervalSince($0.date) < Self.retryWindow ? $0 : nil }

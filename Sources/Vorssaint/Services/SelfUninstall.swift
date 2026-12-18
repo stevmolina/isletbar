@@ -13,7 +13,7 @@ import ServiceManagement
 /// bundle id; and the only thing deleted is the app's own bundle, which is moved
 /// to the Trash (reversible). Nothing leaves the machine.
 enum SelfUninstall {
-    private static var bundleID: String { Bundle.main.bundleIdentifier ?? "com.vorssaint.utils" }
+    private static var bundleID: String { Bundle.main.bundleIdentifier ?? "com.stevmolina.isletbar" }
 
     /// Resets every TCC permission the app holds, drops the login item and the
     /// optional closed-lid sudoers rule, and leaves the app in place. Calls back
@@ -74,7 +74,7 @@ enum SelfUninstall {
     }
 
     /// Clears permissions, removes preferences and saved state, sends the app
-    /// bundle to the Trash and quits. Used by "Uninstall Vorssaint completely".
+    /// bundle to the Trash and quits. Used by "Uninstall Isletbar completely".
     /// A failure passes the message explaining what stopped it.
     static func uninstallCompletely(onFailure: @escaping (String) -> Void) {
         // A failed reset may have changed some grants. Recheck them before
@@ -261,7 +261,7 @@ enum SelfUninstall {
     private static func resetTCC() -> Bool {
         let tcc = Shell.run("/usr/bin/tccutil", ["reset", "All", bundleID])
         if tcc.status != 0 {
-            NSLog("Vorssaint TCC reset failed: %@", tcc.output)
+            NSLog("Isletbar TCC reset failed: %@", tcc.output)
         }
         return tcc.status == 0
     }

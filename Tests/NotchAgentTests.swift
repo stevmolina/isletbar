@@ -3168,7 +3168,7 @@ enum NotchAgentTests {
     // MARK: Preferences and layout
 
     private static func agentDefaults(_ suite: TestSuite) {
-        let domain = "com.vorssaint.tests.agent-defaults.\(UUID().uuidString)"
+        let domain = "com.stevmolina.isletbar.tests.agent-defaults.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
 
@@ -3215,7 +3215,7 @@ enum NotchAgentTests {
 
     /// Only what the person shows or is alerted about asks for the limits.
     private static func limitUse(_ suite: TestSuite) {
-        let domain = "com.vorssaint.tests.notch-agent-limits"
+        let domain = "com.stevmolina.isletbar.tests.notch-agent-limits"
         let defaults = UserDefaults(suiteName: domain)!
         defaults.removePersistentDomain(forName: domain)
         defer { defaults.removePersistentDomain(forName: domain) }
@@ -3241,7 +3241,7 @@ enum NotchAgentTests {
     }
 
     private static func preferences(_ suite: TestSuite) {
-        let domain = "com.vorssaint.tests.notch-agents"
+        let domain = "com.stevmolina.isletbar.tests.notch-agents"
         let defaults = UserDefaults(suiteName: domain)!
         defaults.removePersistentDomain(forName: domain)
         defer { defaults.removePersistentDomain(forName: domain) }
@@ -3310,11 +3310,11 @@ enum NotchAgentTests {
                     DefaultsKey.notchAgentsLimitThreshold, DefaultsKey.notchAgentsDailyBudget, DefaultsKey.notchAgentsPriceUpdates]
         suite.expect(keys.allSatisfy { Defaults.registeredDefaults[$0] != nil } && SettingsBackupSupport.exportKeys().isSuperset(of: keys)
                         && Defaults.registeredDefaults[DefaultsKey.notchAgentsEnabled] as? Bool == false
-                        && Defaults.registeredDefaults[DefaultsKey.notchAgentsPriceUpdates] as? Bool == true,
+                        && Defaults.registeredDefaults[DefaultsKey.notchAgentsPriceUpdates] as? Bool == false,
                      "AI preferences travel in backups, with Agents opt-in and prices kept current when enabled")
-        suite.expect(NotchAgentSupport.updatesPrices(in: defaults), "prices stay current unless turned off")
-        defaults.set(false, forKey: DefaultsKey.notchAgentsPriceUpdates)
-        suite.expect(!NotchAgentSupport.updatesPrices(in: defaults), "turning price updates off stops the download")
+        suite.expect(!NotchAgentSupport.updatesPrices(in: defaults), "price downloads require opt-in")
+        defaults.set(true, forKey: DefaultsKey.notchAgentsPriceUpdates)
+        suite.expect(NotchAgentSupport.updatesPrices(in: defaults), "price downloads can be enabled")
         suite.expect(AppFeature.notchAgents.group == .dynamicIsland && AppFeature.notchAgents.permissions.isEmpty
                         && AppFeature.availabilityDefaults[AppFeature.notchAgents.availabilityKey] as? Bool == true,
                      "the AI page is a Dynamic Island extension that needs no system permission")

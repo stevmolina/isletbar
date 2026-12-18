@@ -7,7 +7,7 @@ import Foundation
 /// EventKit can wait for calaccessd. Keep that wait off the main thread and
 /// collapse refreshes during a stalled read into one fresh status check.
 final class CalendarPermissionReader {
-    private let queue = DispatchQueue(label: "com.vorssaint.calendar-permission", qos: .utility)
+    private let queue = DispatchQueue(label: "com.stevmolina.isletbar.calendar-permission", qos: .utility)
     private let readStatus: () -> EKAuthorizationStatus
     private var reading = false
     private var pending: ((EKAuthorizationStatus) -> Void)?

@@ -460,7 +460,7 @@ enum NotchPresentationRefreshContract {
     /// Level readings below the page: off until chosen, and while one shows
     /// there the island grows by its row and the page keeps its height.
     private static func levelBelowChecks(_ suite: TestSuite) {
-        let domain = "com.vorssaint.tests.notch-level-below"
+        let domain = "com.stevmolina.isletbar.tests.notch-level-below"
         let defaults = Foundation.UserDefaults(suiteName: domain)!
         defaults.removePersistentDomain(forName: domain)
         defer { defaults.removePersistentDomain(forName: domain) }

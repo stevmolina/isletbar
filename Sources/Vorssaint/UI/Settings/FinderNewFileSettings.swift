@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 /// A section of the existing Finder settings page, not a separate utility UI.
 struct FinderNewFileSettings: View {
-    private static let reorderType = UTType(exportedAs: "com.vorssaint.utils.finder-new-file.reorder")
+    private static let reorderType = UTType(exportedAs: "com.stevmolina.isletbar.finder-new-file.reorder")
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.finderNewFileEnabled) private var enabled = false
     @AppStorage(DefaultsKey.finderNewFileItems) private var raw = ""

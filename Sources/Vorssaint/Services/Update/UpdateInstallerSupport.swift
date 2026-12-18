@@ -63,7 +63,7 @@ enum UpdateInstallerSupport {
         }
         while kill -0 "$PID" 2>/dev/null; do sleep 0.3; done
         note fail-dmg-verify
-        DMG_VERIFY_REQ='anchor apple generic and certificate leaf[subject.OU] = "3D485NHW29"'
+        DMG_VERIFY_REQ='anchor apple generic and certificate leaf[subject.OU] = "ISLETBAR_UNSIGNED"'
         if ! /usr/bin/codesign -v --strict -R="$DMG_VERIFY_REQ" "$DMG" 2>/dev/null; then
             /bin/rm -f "$DMG"
             finalize
@@ -98,7 +98,7 @@ enum UpdateInstallerSupport {
             # app at all. The staging name is hidden: Spotlight recognizes the
             # copy as an app bundle whatever its suffix, and when the swap lands
             # while that copy is still being indexed, the installed app keeps
-            # showing up in search as "Vorssaint.app.update-new".
+            # showing up in search as "Isletbar.app.update-new".
             STAGE="$DIR/.$NAME.update-new"
             # A copy an earlier build left behind under the visible name is the
             # same leftover, still indexed; it goes with this one.
@@ -120,7 +120,7 @@ enum UpdateInstallerSupport {
                     elif /usr/sbin/spctl -a -t exec "$STAGE" >/dev/null 2>&1; then
                         GATEKEEPER_OK=1
                     fi
-                    VERIFY_REQ='identifier "com.vorssaint.utils" and anchor apple generic and certificate leaf[subject.OU] = "3D485NHW29"'
+                    VERIFY_REQ='identifier "com.stevmolina.isletbar" and anchor apple generic and certificate leaf[subject.OU] = "ISLETBAR_UNSIGNED"'
                     note fail-verify
                     if /usr/bin/codesign -v --deep --strict -R="$VERIFY_REQ" "$STAGE" 2>/dev/null \
                         && [ "$GATEKEEPER_OK" = 1 ]; then

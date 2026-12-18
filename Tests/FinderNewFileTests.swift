@@ -13,7 +13,7 @@ enum FinderNewFileTests {
         checkQueuedCreation(suite)
         checkMenuDestination(suite)
         checkAtomicPublication(suite)
-        let extensionID = "com.vorssaint.utils.dev.finder-new-file"
+        let extensionID = "com.stevmolina.isletbar.dev.finder-new-file"
         func ignored(_ output: String) -> Bool {
             FinderNewFileExtensionElection.isIgnored(output, identifier: extensionID)
         }
@@ -28,7 +28,7 @@ enum FinderNewFileTests {
                      "superseded copies are harmless but enabled copies are not")
         suite.expect(ignored(" (0 plug-ins)") && ignored("")
                      && !ignored("unexpected response")
-                     && !ignored("-    com.vorssaint.utils.finder-new-file(1.0)\n (1 plug-in)"),
+                     && !ignored("-    com.stevmolina.isletbar.finder-new-file(1.0)\n (1 plug-in)"),
                      "only a successful empty or exact-identifier query confirms no active extension")
 
         var commands: [[String]] = []
@@ -76,7 +76,7 @@ enum FinderNewFileTests {
         }
 
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("vorssaint-new-file-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("isletbar-new-file-\(UUID().uuidString)", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: directory) }

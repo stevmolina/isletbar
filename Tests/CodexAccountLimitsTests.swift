@@ -315,7 +315,7 @@ enum CodexAccountLimitsTests {
     }
 
     private static func lifecycle(_ suite: TestSuite, profiles: [CodexAccountProfile]) {
-        let domain = "com.vorssaint.tests.codex-accounts." + UUID().uuidString
+        let domain = "com.stevmolina.isletbar.tests.codex-accounts." + UUID().uuidString
         let defaults = UserDefaults(suiteName: domain)!
         defer { defaults.removePersistentDomain(forName: domain) }
         // The registration domain is shared with other suites, so this one
@@ -325,6 +325,8 @@ enum CodexAccountLimitsTests {
         defaults.set(true, forKey: DefaultsKey.notchEnabled)
         defaults.set(true, forKey: DefaultsKey.notchAgentsEnabled)
 
+        suite.expect(!CodexProfileLimitsService(defaults: defaults).isEnabled, "profile requests are off before opt-in")
+        defaults.set(true, forKey: DefaultsKey.providerAccess)
         let empty = CodexProfileLimitsService(defaults: defaults, reader: Probe().read, loginShellPath: { nil })
         empty.pageDidAppear()
         suite.expect(empty.isEnabled && empty.states.isEmpty && empty.timer == nil,

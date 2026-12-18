@@ -126,8 +126,8 @@ enum SelfUninstallContract {
     }
 
     enum FanControlIdentifiers {
-        static let helperID = "com.vorssaint.tests.fan-control"
-        static let helperCodeRequirement = "identifier \"com.vorssaint.tests.fan-control\""
+        static let helperID = "com.stevmolina.isletbar.tests.fan-control"
+        static let helperCodeRequirement = "identifier \"com.stevmolina.isletbar.tests.fan-control\""
     }
 
     typealias FanControlXPCProtocol = SelfUninstallFanControlXPCProtocol

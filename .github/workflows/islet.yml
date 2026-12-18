@@ -1,0 +1,77 @@
+name: Isletbar proof
+on:
+  push:
+    branches: [isletbar]
+permissions:
+  contents: read
+jobs:
+  before:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 57903968d1e0ec19700a6d8f7b81ce1ef1a280dc
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: stevmolina/mac-app-cloud-tests
+          ref: cf8135b48ea6bc796916410fef43590b533abc3b
+          persist-credentials: false
+          path: harness
+      - run: |
+          ./build.sh
+          brew install cliclick
+          GRANT_TCC=0 bash harness/scripts/notch-tasks-smoke.sh build/stage/Vorssaint.app before
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Before
+          path: before/*.png
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          swiftc Sources/Vorssaint/Services/IsletProviders/*.swift Tools/ProviderChecks.swift -o "$RUNNER_TEMP/checks"
+          "$RUNNER_TEMP/checks"
+      - run: bash Tools/build-tokscale.sh
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
+      - run: ./build.sh
+      - run: |
+          ./build/Isletbar --selftest
+          codesign --verify --deep --strict build/stage/Isletbar.app
+      - name: Verify packaged provider CLI
+        run: |
+          build/stage/Isletbar.app/Contents/MacOS/tokscale --version | grep -F 4.23.0
+          "$RUNNER_TEMP/checks" "$PWD/build/stage/Isletbar.app/Contents/MacOS/tokscale"
+      - if: ${{ !cancelled() }}
+        run: |
+          brew install cliclick
+          swiftc Tools/NotchProof.swift -o "$RUNNER_TEMP/notch-proof"
+          bash Tools/islet-smoke.sh build/stage/Isletbar.app out
+      - name: Trim the screen capture
+        run: |
+          command -v ffmpeg || brew install ffmpeg
+          elapsed() { awk -v label="$1" 'index($0,label) {gsub(/[^0-9]/,"",$1); print $1; exit}' out/steps.log; }
+          start=$(elapsed "recording start")
+          begin=$(( $(elapsed "notch start") - start ))
+          end=$(( $(elapsed "screenshot notch-back") - start ))
+          ffmpeg -loglevel error -ss "$begin" -i out/recording.mov -an -t "$((end-begin))" \
+            -vf "crop=min(iw\,760):min(ih\,460):(iw-ow)/2:0,fps=24,format=yuv420p" \
+            -c:v libx264 -crf 16 -movflags +faststart out/Isletbar.mp4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Isletbar
+          path: |
+            out/*.png
+            out/Isletbar.mp4
+            out/recording.mov
+            out/steps.log
+            build/AppIcon.iconset/icon_512x512.png

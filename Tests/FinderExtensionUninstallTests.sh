@@ -12,7 +12,7 @@ for helper in finder_extension_is_ignored finder_extension_ready_for_removal; do
 done
 preflight="$(sed -n '/^finder_extension_id=/,/^defaults delete "\$BUNDLE.finder-new-file-menu"/{ /^defaults delete/d; p; }' Tools/uninstall.sh)"
 [[ -n "$preflight" && "$preflight" == *finder_extension_ready_for_removal* ]] || exit 1
-BUNDLE=com.vorssaint.utils
+BUNDLE=com.stevmolina.isletbar
 id="$BUNDLE.finder-new-file"
 failures=0
 

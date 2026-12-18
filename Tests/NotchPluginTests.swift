@@ -65,7 +65,7 @@ enum NotchPluginTests {
     }
 
     private static func enableContracts(_ suite: TestSuite) {
-        let domain = "com.vorssaint.tests.notch-plugins"
+        let domain = "com.stevmolina.isletbar.tests.notch-plugins"
         let defaults = UserDefaults(suiteName: domain)!
         defaults.removePersistentDomain(forName: domain)
         defer { defaults.removePersistentDomain(forName: domain) }

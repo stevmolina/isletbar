@@ -47,7 +47,7 @@ final class CodexProfileLimitsService: ObservableObject {
     /// Asks the due homes again while the page shows any; nil otherwise.
     private(set) var timer: Timer?
 
-    private let queue = DispatchQueue(label: "com.vorssaint.codex-profile-limits", qos: .utility)
+    private let queue = DispatchQueue(label: "com.stevmolina.isletbar.codex-profile-limits", qos: .utility)
     private let defaults: UserDefaults
     private let reader: Reader?
     private let loginShellPath: () -> String?
@@ -70,7 +70,7 @@ final class CodexProfileLimitsService: ObservableObject {
 
     /// Only while an account card can show: a hidden Limits card asks nothing.
     var isEnabled: Bool {
-        NotchAgentSupport.isEnabled(in: defaults) && NotchAgentSupport.showsCodexAccounts(in: defaults)
+        defaults.bool(forKey: DefaultsKey.providerAccess) && NotchAgentSupport.isEnabled(in: defaults) && NotchAgentSupport.showsCodexAccounts(in: defaults)
     }
 
     /// Follows the saved homes and whether Codex is on. Asks only what is
@@ -141,7 +141,7 @@ final class CodexProfileLimitsService: ObservableObject {
     }
 
     private func startNext() {
-        guard running == nil, !waiting.isEmpty else { return }
+        guard isEnabled, running == nil, !waiting.isEmpty else { return }
         let next = waiting.removeFirst()
         guard let index = states.firstIndex(where: { $0.id == next.id }) else { return startNext() }
         let profile = states[index].profile

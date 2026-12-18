@@ -32,12 +32,12 @@ enum TodoistTaskStoreTests {
 
     static func tempDir() -> URL {
         FileManager.default.temporaryDirectory
-            .appendingPathComponent("com.vorssaint.tests.todoist-\(UUID().uuidString)",
+            .appendingPathComponent("com.stevmolina.isletbar.tests.todoist-\(UUID().uuidString)",
                                    isDirectory: true)
     }
 
     static func isolatedDefaults() -> UserDefaults {
-        UserDefaults(suiteName: "com.vorssaint.tests.todoist.\(UUID().uuidString)")!
+        UserDefaults(suiteName: "com.stevmolina.isletbar.tests.todoist.\(UUID().uuidString)")!
     }
 
     static func stubSession() -> URLSession {

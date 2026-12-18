@@ -786,7 +786,7 @@ final class KeepAwakeManager: ObservableObject {
             var id = IOPMAssertionID(0)
             let ok = IOPMAssertionCreateWithName("PreventUserIdleSystemSleep" as CFString,
                                                  IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                                 "Vorssaint: keep the Mac awake" as CFString,
+                                                 "Isletbar: keep the Mac awake" as CFString,
                                                  &id)
             if ok == kIOReturnSuccess {
                 systemAssertion = id
@@ -805,7 +805,7 @@ final class KeepAwakeManager: ObservableObject {
             var id = IOPMAssertionID(0)
             let ok = IOPMAssertionCreateWithName("PreventUserIdleDisplaySleep" as CFString,
                                                  IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                                 "Vorssaint: keep the display on" as CFString,
+                                                 "Isletbar: keep the display on" as CFString,
                                                  &id)
             if ok == kIOReturnSuccess {
                 displayAssertion = id

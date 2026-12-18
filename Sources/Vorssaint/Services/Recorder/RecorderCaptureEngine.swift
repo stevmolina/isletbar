@@ -43,7 +43,7 @@ final class RecorderCaptureEngine: NSObject {
 
     weak var delegate: RecorderCaptureEngineDelegate?
 
-    private let queue = DispatchQueue(label: "com.vorssaint.recorder.capture",
+    private let queue = DispatchQueue(label: "com.stevmolina.isletbar.recorder.capture",
                                       qos: .userInitiated)
     private let lifecycleLock = NSLock()
     private var lifecycle = RecorderCaptureLifecycle()
@@ -256,7 +256,7 @@ final class RecorderCaptureEngine: NSObject {
 /// Audio-only takes follow the defaults that supplied their selected tracks.
 /// This also covers ScreenCaptureKit audio on systems without a process tap.
 final class RecorderAudioDeviceWatch: @unchecked Sendable {
-    private static let queue = DispatchQueue(label: "com.vorssaint.recorder.audio-devices")
+    private static let queue = DispatchQueue(label: "com.stevmolina.isletbar.recorder.audio-devices")
     private let lock = NSLock()
     private var onChange: (() -> Void)?
     private var listeners: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
@@ -341,7 +341,7 @@ final class RecorderMicrophoneCapture: NSObject,
         super.init()
     }
 
-    private let queue = DispatchQueue(label: "com.vorssaint.recorder.microphone",
+    private let queue = DispatchQueue(label: "com.stevmolina.isletbar.recorder.microphone",
                                       qos: .userInitiated)
     private let session = AVCaptureSession()
     private var targetClock: CMClock?
