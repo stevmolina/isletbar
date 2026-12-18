@@ -6,6 +6,7 @@ import SwiftUI
 /// The AI page: cards the person picked, paired across the strip.
 struct NotchAgentsView: View {
     let size: CGSize
+    @ObservedObject private var island = NotchService.shared
     @ObservedObject private var usage = AgentUsageService.shared
     @ObservedObject private var accounts = CodexProfileLimitsService.shared
     @ObservedObject private var l10n = L10n.shared
@@ -50,7 +51,17 @@ struct NotchAgentsView: View {
 
     var body: some View {
         Group {
-            if !usage.snapshot.loaded && codexAccounts.isEmpty {
+            if island.showingProviders && !preview {
+                ScrollView {
+                    IsletProviderPanel(localCards: { names in
+                        AnyView(localCards(excluding: names))
+                    })
+                    .font(.system(size: 12))
+                    .controlSize(.small)
+                    .padding(.vertical, 2)
+                }
+                .scrollIndicators(.automatic)
+            } else if !usage.snapshot.loaded && codexAccounts.isEmpty {
                 VStack(spacing: 10) {
                     ProgressView().controlSize(.small)
                     Text(text.loading).font(.system(size: 11)).foregroundStyle(.secondary)
@@ -78,6 +89,24 @@ struct NotchAgentsView: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .top)
+        .notchBand(trailing: {
+            if !preview {
+                let expanded = island.showingProviders
+                let title = expanded ? "Back" : "All providers"
+                Button { island.showProviders(!expanded) } label: {
+                    ViewThatFits(in: .horizontal) {
+                        Label(title, systemImage: expanded ? "chevron.left" : "chevron.down")
+                            .labelStyle(.titleAndIcon).fixedSize()
+                        Image(systemName: expanded ? "chevron.left" : "square.grid.2x2")
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .padding(.horizontal, 7).frame(height: 24)
+                    .background(.white.opacity(0.10), in: Capsule())
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel(Text(title)).help(title)
+            }
+        })
         .environment(\.locale, l10n.language.formattingLocale())
         .onAppear {
             usage.pageDidAppear(preview: preview)
@@ -85,8 +114,26 @@ struct NotchAgentsView: View {
         }
         .onDisappear {
             guard !preview else { return }
+            island.showProviders(false)
             usage.pageDidDisappear()
             accounts.pageDidDisappear()
+        }
+    }
+
+    @ViewBuilder private func localCards(excluding names: Set<String>) -> some View {
+        let local = rows.flatMap { $0 }.filter { tile in
+            guard tile.card == .limits, let provider = tile.provider else { return false }
+            return !names.contains(provider.rawValue) && !names.contains(provider.displayName.lowercased())
+        }
+        let additional = providers.filter {
+            !$0.reportsLimits && !names.contains($0.rawValue) && !names.contains($0.displayName.lowercased())
+        }
+        if !local.isEmpty || !additional.isEmpty {
+            Text("On this Mac").font(.headline)
+            grid(NotchAgentSupport.rows(local, width: size.width), now: Date())
+            ForEach(additional) { provider in
+                NotchAgentLiveCard(snapshot: usage.snapshot, providers: [provider], text: text)
+            }
         }
     }
 

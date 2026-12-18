@@ -1030,7 +1030,16 @@ final class NotchService: ObservableObject {
 
     /// The AI page is as tall as the cards it shows; nil while the logs are
     /// first read, when the page fills the island with its progress.
+    @Published private(set) var showingProviders = false
+
+    func showProviders(_ visible: Bool) {
+        guard visible != showingProviders else { return }
+        showingProviders = visible
+        if expanded && selected == .agents { refreshPresentation() }
+    }
+
     private func agentsContentHeight(width: CGFloat) -> CGFloat? {
+        if showingProviders { return nil }
         let usage = AgentUsageService.shared.snapshot
         // Added Codex accounts have cards before, or without, any log.
         let accounts = NotchAgentSupport.showsCodexAccounts() ? CodexProfileLimitsService.shared.states.map(\.id) : []

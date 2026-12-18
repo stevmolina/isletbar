@@ -53,20 +53,18 @@ jobs:
       - if: ${{ !cancelled() }}
         run: |
           brew install cliclick
+          swiftc Tools/NotchProof.swift -o "$RUNNER_TEMP/notch-proof"
           bash Tools/islet-smoke.sh build/stage/Isletbar.app out
       - name: Trim the screen capture
         run: |
           command -v ffmpeg || brew install ffmpeg
           elapsed() { awk -v label="$1" 'index($0,label) {gsub(/[^0-9]/,"",$1); print $1; exit}' out/steps.log; }
           start=$(elapsed "recording start")
-          panel=$(( $(elapsed "click status item") - start ))
-          end=$(( $(elapsed "screenshot 09-clipboard-history") - start ))
-          ffmpeg -loglevel error -i out/recording.mov -an -filter_complex "
-            [0:v]split=2[a][b];
-            [a]trim=end=13,setpts=(PTS-STARTPTS)/2[intro];
-            [b]trim=start=$panel:end=$end,setpts=(PTS-STARTPTS)/2.5[panel];
-            [intro][panel]concat=n=2:v=1:a=0,fps=24,format=yuv420p[v]" \
-            -map '[v]' -t 30 -c:v libx264 -movflags +faststart out/Isletbar.mp4
+          begin=$(( $(elapsed "notch start") - start ))
+          end=$(( $(elapsed "screenshot notch-back") - start ))
+          ffmpeg -loglevel error -ss "$begin" -i out/recording.mov -an -t "$((end-begin))" \
+            -vf "crop=min(iw\,760):min(ih\,460):(iw-ow)/2:0,fps=24,format=yuv420p" \
+            -c:v libx264 -crf 16 -movflags +faststart out/Isletbar.mp4
       - uses: actions/upload-artifact@v4
         if: always()
         with:

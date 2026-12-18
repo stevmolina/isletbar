@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct IsletProviderPanel: View {
+    var localCards: ((Set<String>) -> AnyView)? = nil
     @AppStorage(DefaultsKey.providerAccess) private var allowed = false
     @State private var sample = false
     @State private var loading = false
@@ -24,6 +25,13 @@ struct IsletProviderPanel: View {
                 if let report { details(report) }
             } else {
                 Text("Off · Local tracking and alerts still work.").font(.caption)
+            }
+            if let localCards, !sample {
+                let names = (allowed ? report?.cards ?? [] : []).map { card in
+                    let name = card.provider.lowercased()
+                    return name == "opencode go" ? "opencode" : name
+                }
+                localCards(Set(names))
             }
         }
         .onChange(of: allowed) { _, _ in report = nil; request = 0; loading = false }
@@ -67,33 +75,36 @@ struct IsletProviderPanel: View {
         }
         ForEach(data.cards.indices, id: \.self) { i in
             let card = data.cards[i]
-            Divider()
-            HStack {
-                Text(card.provider).bold()
-                if card.provider.lowercased() == "antigravity" { Text(card.account?.label ?? "") }
-                else if data.cards.filter({ $0.provider == card.provider }).count > 1 {
-                    Text("Account \(data.cards[...i].filter { $0.provider == card.provider }.count)")
-                }
-                Spacer()
-                Text(card.plan ?? "").foregroundStyle(.secondary)
-            }
-            if let count = card.resetCredits?.availableCount { Text("\(count) resets available") }
-            if card.credit?.unlimited == true { Text("Unlimited credits") }
-            else if let balance = card.credit?.balance { Text("Credit balance · \(balance)") }
-            else if let available = card.credit?.has_credits { Text(available ? "Credits available" : "No credits left") }
-            ForEach(card.metrics.indices, id: \.self) { j in
-                let metric = card.metrics[j]
-                VStack(alignment: .leading, spacing: 3) {
+            NotchAgentCardChrome {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(metric.label)
+                        Text(card.provider).bold()
+                        if card.provider.lowercased() == "antigravity" { Text(card.account?.label ?? "") }
+                        else if data.cards.filter({ $0.provider == card.provider }).count > 1 {
+                            Text("Account \(data.cards[...i].filter { $0.provider == card.provider }.count)")
+                        }
                         Spacer()
-                        Text(metric.remainingLabel ?? String(format: "%.0f%% left", locale: Locale.current, metric.remainingPercent))
+                        Text(card.plan ?? "").foregroundStyle(.secondary)
                     }
-                    ProgressView(value: min(100, max(0, metric.remainingPercent)), total: 100)
-                        .tint(metric.remainingPercent < 15 ? .orange : .teal)
-                    if let reset = metric.resetsAt {
-                        Text("Resets \(reset.formatted(date: .abbreviated, time: .shortened))")
-                            .font(.caption).foregroundStyle(.secondary)
+                    if let count = card.resetCredits?.availableCount { Text("\(count) resets available") }
+                    if card.credit?.unlimited == true { Text("Unlimited credits") }
+                    else if let balance = card.credit?.balance { Text("Credit balance · \(balance)") }
+                    else if let available = card.credit?.has_credits { Text(available ? "Credits available" : "No credits left") }
+                    ForEach(card.metrics.indices, id: \.self) { j in
+                        let metric = card.metrics[j]
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack {
+                                Text(metric.label)
+                                Spacer()
+                                Text(metric.remainingLabel ?? String(format: "%.0f%% left", locale: Locale.current, metric.remainingPercent))
+                            }
+                            ProgressView(value: min(100, max(0, metric.remainingPercent)), total: 100)
+                                .tint(metric.remainingPercent < 15 ? .orange : .teal)
+                            if let reset = metric.resetsAt {
+                                Text("Resets \(reset.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
                     }
                 }
             }

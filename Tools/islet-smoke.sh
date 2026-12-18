@@ -33,7 +33,7 @@ shot 01-first-run-setup
 # ---- recording: start now so it shows setup, capsule and panel ------------------
 step "recording start"
 REC="$OUT/recording.mov"
-( screencapture -v -C -k -V 110 -x "$REC" >> "$OUT/recording.log" 2>&1 ) &
+( screencapture -v -C -k -V 135 -x "$REC" >> "$OUT/recording.log" 2>&1 ) &
 REC_PID=$!
 sleep 2
 
@@ -60,6 +60,13 @@ defaults write "$BUNDLE_ID" autoCheckUpdates -bool false
 defaults write "$BUNDLE_ID" featureAvailable.notch -bool true
 defaults write "$BUNDLE_ID" notchEnabled -bool true
 defaults write "$BUNDLE_ID" notchHoverExpands -bool true
+defaults write "$BUNDLE_ID" notchOpenOnHover -bool false
+defaults write "$BUNDLE_ID" featureAvailable.notchAgents -bool true
+defaults write "$BUNDLE_ID" notchAgentsEnabled -bool true
+defaults write "$BUNDLE_ID" notchHiddenModules -string ""
+defaults write "$BUNDLE_ID" notchHomeModule -string agents
+defaults write "$BUNDLE_ID" notchReturnHome -bool true
+defaults write "$BUNDLE_ID" notchOpensActivity -bool false
 defaults write "$BUNDLE_ID" featureAvailable.clipboardHistory -bool true
 defaults write "$BUNDLE_ID" clipboardHistoryEnabled -bool true
 defaults write "$BUNDLE_ID" clipboardHistoryShortcutEnabled -bool true
@@ -111,9 +118,29 @@ cliclick "c:$CX,$(( ${iy:-0} + 10 ))" >> "$LOG" 2>&1; sleep 1
 osa 'tell application "System Events" to key code 53' >/dev/null; sleep 1
 
 # ---- capsule: hover it (expands on hover), then click it -------------------------
+step "notch start"
 cliclick "m:$(( SW / 2 )),$(( ${iy:-0} + 12 ))" >> "$LOG" 2>&1; sleep 2; shot 07-capsule-hover
 cliclick "c:$(( SW / 2 )),$(( ${iy:-0} + 12 ))" >> "$LOG" 2>&1; sleep 3; shot 08-capsule-open
 step "windows after capsule click: $(dump_windows)"
+proof="$RUNNER_TEMP/notch-proof"
+click_label() {
+  local point
+  point=$("$proof" "$OUT/$1.png" "$2") || { step "Missing $2 in $1"; return 1; }
+  step "Click $2 at $point"
+  cliclick "c:$point"
+}
+click_label 08-capsule-open "providers" || exit 1
+sleep 2; shot notch-access
+click_label notch-access Sample || exit 1
+sleep 2; shot notch-sample
+cliclick "m:$((SW/2)),145"
+for i in 1 2 3 4; do
+  "$proof" scroll || exit 1
+  sleep 1.4; shot "notch-scroll-$i"
+done
+click_label notch-scroll-4 Back || exit 1
+sleep 2; shot notch-back
+"$proof" "$OUT/notch-back.png" providers || exit 1
 cliclick "m:$(( SW / 2 )),$(( SH / 2 ))" >> "$LOG" 2>&1
 osa 'tell application "System Events" to key code 53' >/dev/null; sleep 2
 
