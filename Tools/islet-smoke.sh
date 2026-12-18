@@ -120,26 +120,26 @@ osa 'tell application "System Events" to key code 53' >/dev/null; sleep 1
 # ---- capsule: hover it (expands on hover), then click it -------------------------
 step "notch start"
 cliclick "m:$(( SW / 2 )),$(( ${iy:-0} + 12 ))" >> "$LOG" 2>&1; sleep 2; shot 07-capsule-hover
-cliclick "c:$(( SW / 2 )),$(( ${iy:-0} + 12 ))" >> "$LOG" 2>&1; sleep 3; shot 08-capsule-open
+cliclick "c:$(( SW / 2 )),$(( ${iy:-0} + 12 ))" >> "$LOG" 2>&1; sleep 1; shot 08-capsule-open
 step "windows after capsule click: $(dump_windows)"
 proof="$RUNNER_TEMP/notch-proof"
-click_label() {
-  local point
-  point=$("$proof" "$OUT/$1.png" "$2") || { step "Missing $2 in $1"; return 1; }
-  step "Click $2 at $point"
-  cliclick "c:$point"
-}
-click_label 08-capsule-open "providers" || exit 1
+# Detect the header once. In the 532 pt Agents panel the Sample and
+# Back buttons are both directly under the right side of All providers.
+# Move away immediately to keep the hover tooltip off the next target.
+point=$("$proof" "$OUT/08-capsule-open.png" providers) || exit 1
+right=$(( ${point%,*} + 8 ))
+step "Click providers at $point"
+cliclick "c:$point" "m:$((SW/2)),145" || exit 1
 sleep 2; shot notch-access
-click_label notch-access Sample || exit 1
+cliclick "c:$right,72" "m:$((SW/2)),145" || exit 1
 sleep 2; shot notch-sample
 cliclick "m:$((SW/2)),145"
 for i in 1 2 3 4; do
   "$proof" scroll || exit 1
   sleep 1.4; shot "notch-scroll-$i"
 done
-click_label notch-scroll-4 Back || exit 1
-sleep 2; shot notch-back
+cliclick "c:$right,30" "m:$((SW/2)),95" || exit 1
+sleep 3; shot notch-back
 "$proof" "$OUT/notch-back.png" providers || exit 1
 cliclick "m:$(( SW / 2 )),$(( SH / 2 ))" >> "$LOG" 2>&1
 osa 'tell application "System Events" to key code 53' >/dev/null; sleep 2
