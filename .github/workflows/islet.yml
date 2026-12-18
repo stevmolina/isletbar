@@ -46,8 +46,12 @@ jobs:
       - run: |
           ./build/Isletbar --selftest
           codesign --verify --deep --strict build/stage/Isletbar.app
+      - name: Verify packaged provider CLI
+        run: |
+          build/stage/Isletbar.app/Contents/MacOS/tokscale --version | grep -F 4.23.0
           "$RUNNER_TEMP/checks" "$PWD/build/stage/Isletbar.app/Contents/MacOS/tokscale"
-      - run: |
+      - if: ${{ !cancelled() }}
+        run: |
           brew install cliclick
           bash Tools/islet-smoke.sh build/stage/Isletbar.app out
       - uses: actions/upload-artifact@v4

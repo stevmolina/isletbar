@@ -664,8 +664,8 @@ APP_SOURCES=(Sources/Vorssaint/**/*.swift)
 if (( ! DEV )); then
     # A release starts from an empty build directory, so nothing an earlier
     # build left behind (an old icon catalog, a staged bundle) can reach it.
-    # Only the compiler's incremental records stay: they rebuild whatever
-    # changed since, and a fresh checkout has none.
+    # Keep compiled inputs, including the optional pinned Tokscale binary
+    # and incremental records for the Swift compiler.
     find build -mindepth 1 -maxdepth 1 ! -name objects -exec rm -rf {} + 2>/dev/null || true
 fi
 APP_OBJECT_DIR="build/objects/$EXECUTABLE"
@@ -781,8 +781,8 @@ FAN_HELPER_VERSION="$(
 printf 'APPL????' > "$STAGE/Contents/PkgInfo"
 cp build/AppIcon.icns "$STAGE/Contents/Resources/AppIcon.icns"
 cp Resources/{Headroom,Tokscale}-LICENSE.txt "$STAGE/Contents/Resources/"
-if [[ -x build/tokscale ]]; then
-    cp build/tokscale "$STAGE/Contents/MacOS/tokscale"
+if [[ -x build/objects/tokscale-4.23.0 ]]; then
+    cp build/objects/tokscale-4.23.0 "$STAGE/Contents/MacOS/tokscale"
     codesign --force --sign "${ISLETBAR_SIGN_ID:--}" "$STAGE/Contents/MacOS/tokscale"
 fi
 cp Sources/RecorderGIFCodec/vendor/cgif/LICENSE "$STAGE/Contents/Resources/cgif-LICENSE.txt"
