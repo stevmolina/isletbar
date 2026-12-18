@@ -6,8 +6,8 @@ permissions:
   contents: read
 jobs:
   before:
-    runs-on: macos-15
-    timeout-minutes: 35
+    runs-on: macos-15-intel
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,6 +20,8 @@ jobs:
           persist-credentials: false
           path: harness
       - run: |
+          # Only the disposable screen capture uses Intel. CI builds the shipping ARM target.
+          sed -i '' 's/^TARGET="arm64-/TARGET="x86_64-/' build.sh
           ./build.sh
           brew install cliclick
           GRANT_TCC=0 bash harness/scripts/notch-tasks-smoke.sh build/stage/Vorssaint.app before
@@ -28,8 +30,8 @@ jobs:
           name: Before
           path: before/*.png
   mac:
-    runs-on: macos-15
-    timeout-minutes: 60
+    runs-on: macos-15-intel
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,7 +44,10 @@ jobs:
           CARGO_PROFILE_RELEASE_LTO: "false"
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
           CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
-      - run: ./build.sh
+      - run: |
+          # Only the disposable screen capture uses Intel. CI builds the shipping ARM target.
+          sed -i '' 's/^TARGET="arm64-/TARGET="x86_64-/' build.sh
+          ./build.sh
       - run: |
           ./build/Isletbar --selftest
           codesign --verify --deep --strict build/stage/Isletbar.app
