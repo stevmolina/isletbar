@@ -875,7 +875,7 @@ final class AgentUsageService: ObservableObject {
     // Main thread. Every minute only while the page shows; failures back
     // off, and looking at the page does not bypass that.
     func refreshClaudeLimits(now: Date = Date(), pageShows: Bool = false) {
-        guard claudeLimitsDue(at: now, pageShows: pageShows) else { return }
+        guard UserDefaults.standard.bool(forKey: DefaultsKey.providerAccess), claudeLimitsDue(at: now, pageShows: pageShows) else { return }
         claudeAccountAttempted = now
         claudeAccountChecking = true
         let request = AgentClaudeServer.Request()

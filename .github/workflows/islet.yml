@@ -5,6 +5,28 @@ on:
 permissions:
   contents: read
 jobs:
+  before:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 57903968d1e0ec19700a6d8f7b81ce1ef1a280dc
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: stevmolina/mac-app-cloud-tests
+          ref: cf8135b48ea6bc796916410fef43590b533abc3b
+          persist-credentials: false
+          path: harness
+      - run: |
+          ./build.sh
+          brew install cliclick
+          GRANT_TCC=0 bash harness/scripts/notch-tasks-smoke.sh build/stage/Vorssaint.app before
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Before
+          path: before/*.png
   mac:
     runs-on: macos-26
     timeout-minutes: 45

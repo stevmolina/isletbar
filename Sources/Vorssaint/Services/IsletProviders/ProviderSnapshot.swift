@@ -11,7 +11,8 @@ struct ProviderSnapshot {
             var name = card.provider.lowercased()
             if name == "opencode go" { name = "opencode" }
             let group = name == "antigravity" ? card.account?.label : nil
-            let identity = group ?? card.email ?? card.account?.id ?? card.account?.label ?? ""
+            let account = card.account?.id ?? card.account?.label ?? ""
+            let identity = group ?? card.email ?? account
             return seen.insert([name, identity.lowercased()]).inserted
         }
         seen.removeAll()

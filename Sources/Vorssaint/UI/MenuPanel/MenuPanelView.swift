@@ -373,8 +373,9 @@ struct MenuPanelView: View {
     private var sectionNavigation: some View {
         HStack(spacing: 2) {
             ForEach(visibleSections) { id in
-                let isActive = activeSection == id
+                let isActive = !showProviders && activeSection == id
                 Button {
+                    showProviders = false
                     selectedSection = id
                     focusedSection = id
                 } label: {

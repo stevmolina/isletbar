@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct IsletProviderPanel: View {
-    @AppStorage("isletbar.providerAccess") private var allowed = false
+    @AppStorage(DefaultsKey.providerAccess) private var allowed = false
     @State private var sample = false
     @State private var loading = false
     @State private var report: ProviderSnapshot?
@@ -14,7 +14,7 @@ struct IsletProviderPanel: View {
                 Spacer()
                 Button(sample ? "Exit sample" : "Sample") { sample.toggle() }
             }
-            Text("Refresh reads local sessions and saved logins, including Keychain, and contacts providers and pricing services. Requests already sent may finish.")
+            Text("Allows automatic Claude and Codex checks. Refresh reads sessions, uses saved logins (including Keychain) and contacts providers and pricing services. Active requests may finish.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if sample {
                 Text("SAMPLE DATA").font(.caption.bold()).foregroundStyle(.orange)
@@ -70,7 +70,7 @@ struct IsletProviderPanel: View {
             Divider()
             HStack {
                 Text(card.provider).bold()
-                if card.provider == "Antigravity" { Text(card.account?.label ?? "") }
+                if card.provider.lowercased() == "antigravity" { Text(card.account?.label ?? "") }
                 else if data.cards.filter({ $0.provider == card.provider }).count > 1 {
                     Text("Account \(data.cards[...i].filter { $0.provider == card.provider }.count)")
                 }
@@ -78,7 +78,9 @@ struct IsletProviderPanel: View {
                 Text(card.plan ?? "").foregroundStyle(.secondary)
             }
             if let count = card.resetCredits?.availableCount { Text("\(count) resets available") }
-            if let balance = card.credit?.balance { Text("Credit balance · \(balance)") }
+            if card.credit?.unlimited == true { Text("Unlimited credits") }
+            else if let balance = card.credit?.balance { Text("Credit balance · \(balance)") }
+            else if let available = card.credit?.has_credits { Text(available ? "Credits available" : "No credits left") }
             ForEach(card.metrics.indices, id: \.self) { j in
                 let metric = card.metrics[j]
                 VStack(alignment: .leading, spacing: 3) {

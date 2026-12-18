@@ -323,6 +323,7 @@ enum ClaudeExtraAccounts {
     static func readAll() async -> [ProviderUsage] {
         var cards: [ProviderUsage] = []
         for dir in configDirs() {
+            guard !Task.isCancelled else { break }
             if let card = await read(dir: dir) { cards.append(card) }
         }
         return cards

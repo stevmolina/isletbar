@@ -325,6 +325,8 @@ enum CodexAccountLimitsTests {
         defaults.set(true, forKey: DefaultsKey.notchEnabled)
         defaults.set(true, forKey: DefaultsKey.notchAgentsEnabled)
 
+        suite.expect(!CodexProfileLimitsService(defaults: defaults).isEnabled, "profile requests are off before opt-in")
+        defaults.set(true, forKey: DefaultsKey.providerAccess)
         let empty = CodexProfileLimitsService(defaults: defaults, reader: Probe().read, loginShellPath: { nil })
         empty.pageDidAppear()
         suite.expect(empty.isEnabled && empty.states.isEmpty && empty.timer == nil,

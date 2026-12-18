@@ -25,6 +25,7 @@ struct NotchAgentsSettingsControls: View {
     @AppStorage(DefaultsKey.notchAgentsLimitAlert) private var limitAlert = true
     @AppStorage(DefaultsKey.notchAgentsLimitThreshold) private var limitThreshold = NotchAgentSupport.defaultLimitThreshold
     @AppStorage(DefaultsKey.notchAgentsDailyBudget) private var dailyBudget = 0.0
+    @AppStorage(DefaultsKey.providerAccess) private var providerAccess = false
     @AppStorage(DefaultsKey.notchAgentsPriceUpdates) private var priceUpdates = false
     @State private var dragging: NotchAgentCard?
     @State private var roots: [AgentProvider: Bool] = [:]
@@ -135,6 +136,10 @@ struct NotchAgentsSettingsControls: View {
             }
             Text(text.valueNote).font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            SettingsRow(symbol: "network", title: "Provider access",
+                        caption: "Allow Claude and Codex account checks and the AI panel to contact providers using saved logins. Local logs work offline.") {
+                Toggle("Provider access", isOn: $providerAccess).labelsHidden().toggleStyle(.switch)
+            }
             SettingsRow(symbol: "arrow.triangle.2.circlepath", title: text.priceUpdates, caption: priceCaption) {
                 Toggle(text.priceUpdates, isOn: $priceUpdates).labelsHidden().toggleStyle(.switch)
             }

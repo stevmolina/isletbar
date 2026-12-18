@@ -117,7 +117,7 @@ struct Tokscale: Sendable {
         let providers = "\(home)/.t3/userdata/providers/antigravity"
         guard let ids = try? fm.contentsOfDirectory(atPath: providers) else { return [] }
         let support = (fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?.path
-            ?? "\(home)/Library/Application Support") + "/Headroom/antigravity-homes"
+            ?? "\(home)/Library/Application Support") + "/Isletbar/antigravity-homes"
         var homes: [String] = []
         for id in ids.sorted() {
             let source = "\(providers)/\(id)/antigravity-acp"
@@ -126,7 +126,7 @@ struct Tokscale: Sendable {
             let gemini = "\(shadow)/.gemini"
             let link = "\(gemini)/antigravity-cli"
             if (try? fm.destinationOfSymbolicLink(atPath: link)) != source {
-                try? fm.removeItem(atPath: link)
+                guard !fm.fileExists(atPath: link) else { continue }
                 try? fm.createDirectory(atPath: gemini, withIntermediateDirectories: true)
                 guard (try? fm.createSymbolicLink(atPath: link, withDestinationPath: source)) != nil else { continue }
             }
@@ -140,6 +140,7 @@ struct Tokscale: Sendable {
     private func t3Antigravity<T: Decodable>(_ type: T.Type, args: [String]) async -> [T] {
         var out: [T] = []
         for home in Self.t3AntigravityHomes() {
+            guard !Task.isCancelled else { break }
             if let r = try? await decode(T.self, args: args + ["--home", home, "--client", "antigravity-cli"], timeout: 120) {
                 out.append(r)
             }
