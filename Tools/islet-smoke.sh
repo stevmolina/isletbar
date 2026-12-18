@@ -31,6 +31,7 @@ pgrep -fl Isletbar >> "$LOG" || step "Isletbar NOT running"
 shot 01-first-run-setup
 
 # ---- recording: start now so it shows setup, capsule and panel ------------------
+step "recording start"
 REC="$OUT/recording.mov"
 ( screencapture -v -C -k -V 110 -x "$REC" >> "$OUT/recording.log" 2>&1 ) &
 REC_PID=$!
@@ -89,32 +90,13 @@ r=$(osa 'tell application "System Events" to tell process "Isletbar" to click me
 step "click status item via AX: $r"
 sleep 3
 shot 05-menu-panel
-click_label() {
-    osascript - "$1" <<'OSA'
-on run argv
-    set wanted to item 1 of argv
-    tell application "System Events" to tell process "Isletbar"
-        repeat with win in windows
-            repeat with el in entire contents of win
-                try
-                    if role of el is "AXButton" and (name of el is wanted or description of el is wanted) then
-                        perform action "AXPress" of el
-                        return
-                    end if
-                end try
-            end repeat
-        end repeat
-        error "Button missing " & wanted
-    end tell
-end run
-OSA
-}
-click_label AI || exit 1
-sleep 2; shot providers-off
-click_label Sample || exit 1
-sleep 3; shot providers-sample
-click_label Back || exit 1
-sleep 1
+# The custom panel isn't an AX window. On the stock Mac runner the
+# Essentials footer is 282 points below the tabs and content starts at +31.
+cliclick "c:$((CX - 105)),$((TABY + 282))" || exit 1
+sleep 3; shot providers-off
+cliclick "c:$((CX + 115)),$((TABY + 42))" || exit 1
+sleep 4; shot providers-sample
+# The next tab exits the provider view.
 # Panel tabs sit in one row below the logo, ~37 pt apart, centred on the icon.
 # 0 keep awake, 1 sound, 2 system monitor, 3 network, 4 disks, 5 power, 6 utilities, 7 toggles
 offsets=(-132 -95 -57 -20 18 56 93 131)
