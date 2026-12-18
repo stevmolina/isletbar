@@ -32,7 +32,7 @@ shot 01-first-run-setup
 
 # ---- recording: start now so it shows setup, capsule and panel ------------------
 REC="$OUT/recording.mov"
-( screencapture -v -C -k -V 75 -x "$REC" >> "$OUT/recording.log" 2>&1 ) &
+( screencapture -v -C -k -V 110 -x "$REC" >> "$OUT/recording.log" 2>&1 ) &
 REC_PID=$!
 sleep 2
 

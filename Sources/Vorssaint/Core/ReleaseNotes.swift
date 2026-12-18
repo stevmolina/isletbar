@@ -177,7 +177,7 @@ struct ReleaseNotes {
 
     private static func isDistributionFooter(_ line: String) -> Bool {
         let normalized = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        return normalized == "Signed with an Apple Developer ID and notarized by Apple, so it downloads and opens normally. Requires macOS 14 or later. Open the .dmg below and drag Isletbar to Applications."
+        return normalized.replacingOccurrences(of: "drag Vorssaint to Applications.", with: "drag Isletbar to Applications.") == "Signed with an Apple Developer ID and notarized by Apple, so it downloads and opens normally. Requires macOS 14 or later. Open the .dmg below and drag Isletbar to Applications."
     }
 }
 

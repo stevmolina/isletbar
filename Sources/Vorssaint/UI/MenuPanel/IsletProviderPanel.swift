@@ -87,7 +87,7 @@ struct IsletProviderPanel: View {
                     HStack {
                         Text(metric.label)
                         Spacer()
-                        Text(metric.remainingLabel ?? String(format: "%.0f%% left", metric.remainingPercent))
+                        Text(metric.remainingLabel ?? String(format: "%.0f%% left", locale: Locale.current, metric.remainingPercent))
                     }
                     ProgressView(value: min(100, max(0, metric.remainingPercent)), total: 100)
                         .tint(metric.remainingPercent < 15 ? .orange : .teal)

@@ -29,7 +29,7 @@ jobs:
           path: before/*.png
   mac:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +38,10 @@ jobs:
           swiftc Sources/Vorssaint/Services/IsletProviders/*.swift Tools/ProviderChecks.swift -o "$RUNNER_TEMP/checks"
           "$RUNNER_TEMP/checks"
       - run: bash Tools/build-tokscale.sh
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
       - run: ./build.sh
       - run: |
           ./build/Isletbar --selftest

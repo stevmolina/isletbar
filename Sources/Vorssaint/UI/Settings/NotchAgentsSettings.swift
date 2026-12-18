@@ -136,9 +136,9 @@ struct NotchAgentsSettingsControls: View {
             }
             Text(text.valueNote).font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            SettingsRow(symbol: "network", title: "Provider access",
+            SettingsRow(symbol: "network", title: text.providerAccess,
                         caption: "Allow Claude and Codex account checks and the AI panel to contact providers using saved logins. Local logs work offline.") {
-                Toggle("Provider access", isOn: $providerAccess).labelsHidden().toggleStyle(.switch)
+                Toggle(text.providerAccess, isOn: $providerAccess).labelsHidden().toggleStyle(.switch)
             }
             SettingsRow(symbol: "arrow.triangle.2.circlepath", title: text.priceUpdates, caption: priceCaption) {
                 Toggle(text.priceUpdates, isOn: $priceUpdates).labelsHidden().toggleStyle(.switch)
