@@ -15,7 +15,7 @@ open build/stage/Isletbar.app
 
 The first command builds [tokscale 4.23.0](https://github.com/stevmolina/tokscale/tree/e1f2c3443c7d9ba956e2acdba8773f4835a6ed71) with its lockfile. Skip it for a local-only build. The AI panel prefers ISLETBAR_TOKSCALE if set, then the bundled binary, then common local installation paths. Other builds may lack session reporting.
 
-The bundle ID is `com.stevmolina.isletbar`. The app uses separate preferences and permissions. A clean build signs ad hoc. For installation, `./build.sh --install` sets up an Isletbar local certificate. A privileged fan helper requires matching certificate signatures. Only set ISLETBAR_SIGN_ID to your own Developer ID. Automatic installation of updates is disabled. Build updates from [this fork](https://github.com/stevmolina/notch-tasks).
+The bundle ID is `com.stevmolina.isletbar`. The app uses separate preferences and permissions. A clean build signs ad hoc. For installation, `./build.sh --install` sets up an Isletbar local certificate. A privileged fan helper requires matching certificate signatures. Only set ISLETBAR_SIGN_ID to your own Developer ID. Automatic installation of updates is disabled. Build updates from [this fork](https://github.com/stevmolina/isletbar).
 
 ## Provider access
 

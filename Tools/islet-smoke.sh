@@ -73,7 +73,7 @@ defaults write "$BUNDLE_ID" clipboardHistoryShortcutEnabled -bool true
 open "$APP"
 step "relaunched with island + clipboard history (setup via UI=$ONBOARD_UI)"
 sleep 6
-for item in "Cloud Mac test: first copied item" "https://github.com/stevmolina/notch-tasks" "Third clipboard entry $(date +%H:%M:%S)"; do
+for item in "Cloud Mac test: first copied item" "https://github.com/stevmolina/isletbar" "Third clipboard entry $(date +%H:%M:%S)"; do
   printf '%s' "$item" | pbcopy; sleep 1.5
 done
 sleep 1
