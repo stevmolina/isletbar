@@ -577,6 +577,16 @@ enum NotchLayout {
     /// may take (`width`): the player and the timer have a size of their own,
     /// and the home page is as wide as its card and its one row of
     /// shortcuts. Lists, grids and a rail that wraps take it all (nil).
+    /// The Meeting page grows a little past a preset, wider and taller, so
+    /// the line to say, the call's points and the brief fit at a glance.
+    static let meetingExtraWidth: CGFloat = 80
+    static let meetingExtraHeight: CGFloat = 40
+
+    static func pageMinimumWidth(_ module: NotchModule, layout: NotchSize) -> CGFloat? {
+        guard module == .meeting, layout != .custom else { return nil }
+        return preferredWidth(layout, custom: 0) + meetingExtraWidth
+    }
+
     static func naturalContentWidth(_ module: NotchModule, controls: [NotchControlItem], within width: CGFloat) -> CGFloat? {
         switch module {
         case .music: return musicContentWidth
@@ -2333,6 +2343,9 @@ struct NotchGeometry: Equatable {
     /// which stays the limit; nil takes all of it, as lists do. A width set
     /// by hand is the island's on every page.
     var pageContentWidth: CGFloat? = nil
+    /// A preset's width a page grows past, as the Meeting page does to show
+    /// the call's points; nil keeps the preset's. A width set by hand stays.
+    var pageMinimumWidth: CGFloat? = nil
     /// Nothing floating beside the island leads to its sections, so the
     /// open page's row starts with the island's own button for them.
     var sectionsButtonInRow = false
@@ -2432,6 +2445,7 @@ struct NotchGeometry: Equatable {
         var result = self
         result.pageTop = module.pageTop
         result.pageContentWidth = NotchLayout.naturalContentWidth(module, controls: controls, within: contentWidth)
+        result.pageMinimumWidth = NotchLayout.pageMinimumWidth(module, layout: layout)
         result.sectionsButtonInRow = sectionsButton
         return result
     }
@@ -2747,7 +2761,8 @@ struct NotchGeometry: Equatable {
         let preferred = layout == .custom ? chosen : pageContentWidth.map { natural in
             min(chosen, max(natural, isNotched ? cameraWidth + wing * 2 : 0) + NotchLayout.horizontalInset * 2)
         } ?? chosen
-        return min(max(preferred, cameraWidth + 36), screen.width - 24 - NotchQuickAccessLayout.gutter * 2)
+        let widened = layout == .custom ? preferred : max(preferred, pageMinimumWidth ?? 0)
+        return min(max(widened, cameraWidth + 36), screen.width - 24 - NotchQuickAccessLayout.gutter * 2)
     }
     var contentWidth: CGFloat { max(0, expandedWidth - NotchLayout.horizontalInset * 2) }
     /// Content height available before a page needs to scroll.
@@ -2856,7 +2871,11 @@ struct NotchGeometry: Equatable {
                 // Only the cards a person chose; a short set leaves a short island.
                 contentHeight = min(budget, agentsHeight.map { $0 > 0 ? $0 : NotchLayout.emptyHeight } ?? budget)
             // Lists and previews fill the chosen content budget.
-            case .mixer, .calendar, .clipboard, .captures, .files, .notifications, .downloads, .camera, .scratchpad, .watch, .tasks, .prompter, .recorder, .meeting:
+            case .meeting:
+                // A little taller under a preset, for the call's points; a
+                // custom height keeps its limit.
+                contentHeight = budget + (layout == .custom ? 0 : NotchLayout.meetingExtraHeight)
+            case .mixer, .calendar, .clipboard, .captures, .files, .notifications, .downloads, .camera, .scratchpad, .watch, .tasks, .prompter, .recorder:
                 contentHeight = budget
             }
         }

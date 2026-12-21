@@ -654,19 +654,28 @@ final class NotchService: ObservableObject {
             && compactActivities.count > 1
     }
 
+    /// While a call is live, the row of choices under the closed island
+    /// leads with a Meeting chip that opens the Meeting page.
+    var showsMeetingChip: Bool {
+        NotchSupport.meetingLive && modules.contains(.meeting)
+    }
+
     var compactActivityPickerLayout: NotchActivityPickerLayout {
         let activities = compactActivities
+        let meetingChip = showsMeetingChip
         let font = NSFont.systemFont(ofSize: 12, weight: .medium)
-        let labelWidth = activities.map {
-            ($0.title(L10n.shared.language) as NSString).size(withAttributes: [.font: font]).width
-        }.max() ?? 0
+        let titles = activities.map { $0.title(L10n.shared.language) } + (meetingChip ? [NotchModule.meeting.title(L10n.shared.language)] : [])
+        // The Meeting chip's live dot takes a little more room.
+        let labelWidth = titles.map {
+            ($0 as NSString).size(withAttributes: [.font: font]).width
+        }.max().map { $0 + (meetingChip ? 12 : 0) } ?? 0
         let combinations = compactActivityCombinations
         let sizes = activities.map { compactStripSize(for: $0) }
             + combinations.map { compactStripSize(for: $0.primary, companion: $0.companion) }
         // Switching the chosen strip must not move the buttons under the pointer.
         let strip = CGSize(width: sizes.map(\.width).max() ?? geometry.cameraWidth,
                            height: sizes.map(\.height).max() ?? geometry.stripHeight)
-        return NotchActivityPickerLayout(count: activities.count, labelWidth: labelWidth,
+        return NotchActivityPickerLayout(count: activities.count + (meetingChip ? 1 : 0), labelWidth: labelWidth,
                                          stripSize: strip, screenWidth: geometry.screen.width,
                                          hasCombinations: !combinations.isEmpty)
     }
@@ -1068,6 +1077,7 @@ final class NotchService: ObservableObject {
         if !showingSections, !showingAppPanel, selectedMetric == nil, !modules.isEmpty {
             result.pageContentWidth = NotchLayout.naturalContentWidth(selected, controls: homeControls,
                                                                       within: geometry.contentWidth)
+            result.pageMinimumWidth = NotchLayout.pageMinimumWidth(selected, layout: geometry.layout)
         } else {
             result.sectionsButtonInRow = false
         }
@@ -1712,6 +1722,18 @@ final class NotchService: ObservableObject {
         let sharing: NSWindow.SharingType = NotchSupport.showsInCaptures() ? .readOnly : .none
         let panels: [NSWindow?] = [panel] + mirrors.values.map { $0.host.panel }
         for case let window? in panels where window.sharingType != sharing { window.sharingType = sharing }
+        // The row under the closed island gains or loses its Meeting chip.
+        if showsCompactActivityPicker {
+            objectWillChange.send()
+            refreshPresentation()
+        }
+    }
+
+    /// The Meeting chip under the closed island opens the Meeting page.
+    func openMeetingFromChip() {
+        guard modules.contains(.meeting) else { return }
+        hoverWork?.cancel(); hoverWork = nil
+        open(.meeting, takeFocus: false)
     }
 
     func collapse() {

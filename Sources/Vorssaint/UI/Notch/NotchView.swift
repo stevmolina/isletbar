@@ -191,7 +191,8 @@ struct NotchView: View {
                                             NotchActivityCombination(primary: activity, companion: $0)
                                         },
                                         columns: layout.columns, language: l10n.language,
-                                        select: service.selectCompactActivity, combine: service.selectCompactCombination)
+                                        select: service.selectCompactActivity, combine: service.selectCompactCombination,
+                                        meetingLive: service.showsMeetingChip, openMeeting: service.openMeetingFromChip)
                         .padding(.horizontal, NotchActivityPickerLayout.horizontalInset)
                         .padding(.vertical, NotchActivityPickerLayout.verticalInset)
                 }
@@ -870,6 +871,9 @@ struct NotchActivityPicker: View {
     let language: AppLanguage
     let select: (NotchCompactActivity) -> Void
     let combine: (NotchActivityCombination) -> Void
+    /// A call is live: a Meeting chip leads the row and opens its page.
+    var meetingLive = false
+    var openMeeting: () -> Void = {}
 
     var body: some View {
         VStack(spacing: NotchActivityPickerLayout.spacing) {
@@ -899,18 +903,22 @@ struct NotchActivityPicker: View {
     private var individualChoices: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NotchActivityPickerLayout.spacing),
                                  count: columns), spacing: NotchActivityPickerLayout.spacing) {
+            if meetingLive {
+                Button(action: openMeeting) {
+                    NotchActivityChipLabel(symbol: NotchModule.meeting.symbol, title: NotchModule.meeting.title(language),
+                                           chosen: false, live: true)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.12)))
+                        .contentShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(NotchModule.meeting.title(language))
+                .accessibilityValue("Live")
+                .accessibilityIdentifier("notch.activity.meeting")
+            }
             ForEach(activities) { activity in
                 let chosen = activity == selected && combination == nil
                 Button { select(activity) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: activity.symbol)
-                        Text(activity.title(language)).lineLimit(1).minimumScaleFactor(0.8)
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                    .padding(.horizontal, 10)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: NotchActivityPickerLayout.rowHeight)
-                    .foregroundStyle(chosen ? Color.black : Color.white)
+                    NotchActivityChipLabel(symbol: activity.symbol, title: activity.title(language), chosen: chosen)
                     .background {
                         ZStack {
                             RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.12))

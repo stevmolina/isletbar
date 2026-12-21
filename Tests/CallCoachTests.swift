@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import Foundation
+import SwiftUI
 
 /// The Meeting page's contract with the call-coach engine: the stream format,
 /// the order cards show in, the address setting, and the capture rule.
@@ -182,6 +184,73 @@ enum CallCoachTests {
         """.utf8))
         suite.expect(sessionDecoded?.session == "s9", "the snapshot's session decodes")
 
+        // Points: the call's important points, as a list the engine replaces.
+        let pointsSnapshot = try? JSONDecoder().decode(CallCoachSnapshot.self, from: Data("""
+        {"now":null,"status":{"state":"listening","message":""},"cards":[],"session":"p1",
+         "points":[{"kind":"decided","text":"Export weekly"},{"kind":"owe","text":"Send sample file"}]}
+        """.utf8))
+        suite.expect(pointsSnapshot?.points?.map(\.kind) == ["decided", "owe"], "the snapshot's points decode")
+        let mistypedPoints = try? JSONDecoder().decode(CallCoachSnapshot.self, from: Data("""
+        {"now":null,"status":{"state":"listening","message":""},"cards":[{"id":"c_1","at":"0:10","kind":"answer","say":"x","note":"","source":null,"replaces":null}],"points":"oops"}
+        """.utf8))
+        suite.expect(mistypedPoints?.cards.count == 1 && mistypedPoints?.points == nil,
+                     "points the island cannot read never cost it the snapshot's cards")
+        var withPoints = CallCoachMeeting()
+        if let pointsSnapshot { withPoints.apply(pointsSnapshot) }
+        suite.expect(withPoints.points.map(\.text) == ["Export weekly", "Send sample file"], "a snapshot sets the meeting's points")
+        let pointWire = events("""
+        event: points
+        data: [{"kind":"risk","text":"Warehouse API slow"},{"kind":"mystery","text":"Something new"},{"kind":"open","text":""}]
+
+        event: points
+        data: {broken
+
+        """)
+        suite.expect(pointWire.count == 1, "a points event is read as one list, and a broken one is skipped")
+        if case .points(let list)? = pointWire.first {
+            withPoints.apply(.points(list))
+            suite.expect(withPoints.points.map(\.kind) == ["risk", "mystery"],
+                         "a points event replaces the whole list, and a point with no text is dropped")
+            suite.expect(withPoints.points.last?.isKnownKind == false && withPoints.points.last?.tag == "MYSTERY",
+                         "an unknown kind is kept and shows its own name on a neutral tag")
+        } else { suite.expect(false, "the points event decodes") }
+        withPoints.apply(.points((1...9).map { CallCoachPoint(kind: "number", text: "\($0)") }))
+        suite.expect(withPoints.points.count == CallCoachPoint.shownLimit, "the page keeps at most six points")
+        withPoints.apply(.card(card("c_1", "answer")))
+        withPoints.apply(.status(listening))
+        suite.expect(withPoints.points.count == CallCoachPoint.shownLimit, "cards and status keep the points")
+        withPoints.apply(sessionSnapshot("p2", []))
+        suite.expect(withPoints.points.isEmpty, "a new session clears the points")
+        suite.expect([CallCoachPoint.decided, CallCoachPoint.asked, CallCoachPoint.open, CallCoachPoint.risk,
+                      CallCoachPoint.owe, CallCoachPoint.number, "", "Decided"].map(CallCoachPoint.tag(for:))
+                     == ["DECIDED", "ASKED", "OPEN", "RISK", "WE OWE", "NUMBER", "NOTE", "DECIDED"],
+                     "each kind has its tag, owe reads WE OWE, and a point with no kind still shows")
+        let missingKind = try? JSONDecoder().decode(CallCoachPoint.self, from: Data(#"{"text":"No kind"}"#.utf8))
+        suite.expect(missingKind?.kind == "" && missingKind?.tag == "NOTE", "a point without a kind decodes")
+
+        // The Meeting page opens a little wider and taller than a preset; a
+        // width and height set by hand stay.
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        for layout in [NotchSize.compact, .spacious] {
+            let base = NotchGeometry(screen: screen, safeAreaTop: 32, cameraWidth: 185, layout: layout, menuBarHeight: 37)
+            let meetingPage = base.page(.meeting, controls: [], sectionsButton: false)
+            let calendarPage = base.page(.calendar, controls: [], sectionsButton: false)
+            let meetingSize = meetingPage.expandedSize(module: .meeting)
+            let calendarSize = calendarPage.expandedSize(module: .calendar)
+            suite.expect(meetingSize.width == calendarSize.width + NotchLayout.meetingExtraWidth
+                         && meetingSize.height == calendarSize.height + NotchLayout.meetingExtraHeight,
+                         "the \(layout.rawValue) Meeting page is wider and taller than the preset's other pages")
+            suite.expect(meetingSize.width <= screen.width - 24 && meetingSize.height <= screen.height - 48,
+                         "the \(layout.rawValue) Meeting page fits a 14-inch MacBook display")
+        }
+        let custom = NotchGeometry(screen: screen, safeAreaTop: 32, cameraWidth: 185, layout: .custom, menuBarHeight: 37,
+                                   customWidth: 500, customHeight: 300)
+        suite.expect(custom.page(.meeting, controls: [], sectionsButton: false).expandedSize(module: .meeting)
+                     == custom.page(.calendar, controls: [], sectionsButton: false).expandedSize(module: .calendar),
+                     "a custom size keeps the Meeting page at the size set by hand")
+
+        MainActor.assumeIsolated { renderPages(suite) }
+
         let domain = "com.stevmolina.isletbar.tests.call-coach"
         let defaults = UserDefaults(suiteName: domain)!
         defaults.removePersistentDomain(forName: domain)
@@ -206,5 +275,87 @@ enum CallCoachTests {
                      && !seenKeys.contains(DefaultsKey.notchMeetingHidesFromCaptures),
                      "the Meeting keys are watched with KVO, which also sees writes from another process")
         withExtendedLifetime(observer) {}
+    }
+
+    // MARK: Rendered pages
+
+    /// An invented call, for the rendered pages only.
+    private static func northwind(points: Bool, brief: Bool, error: Bool) -> CallCoachMeeting {
+        var meeting = CallCoachMeeting()
+        meeting.status = error
+            ? CallCoachStatus(state: "error", message: "Claude limit reached, resets 15:20", hint: "Run: coach doctor")
+            : CallCoachStatus(state: "listening", message: "")
+        meeting.now = CallCoachNow(at: "14:32", text: "Ana pregunta si el export del almacén puede ser diario")
+        meeting.apply(.card(CallCoachCard(id: "c_1", at: "09:10", kind: "answer",
+                                          say: "El export semanal ya cubre los tres almacenes.", note: "", source: nil, replaces: nil)))
+        meeting.apply(.card(CallCoachCard(id: "c_2", at: "12:05", kind: "next-step",
+                                          say: "Mandar un archivo de muestra el jueves", note: "", source: nil, replaces: nil)))
+        meeting.apply(.card(CallCoachCard(id: "c_3", at: "14:31", kind: "warn",
+                                          say: "No prometas diario hasta ver cuánto tarda la API del almacén; ofrece semanal primero y diario en una segunda fase.",
+                                          note: "The warehouse API took 40 minutes on the last full run.", source: nil, replaces: nil)))
+        if points {
+            meeting.apply(.points([
+                CallCoachPoint(kind: "decided", text: "Export semanal, los lunes 6:00"),
+                CallCoachPoint(kind: "asked", text: "¿Se puede incluir stock en tránsito?"),
+                CallCoachPoint(kind: "open", text: "Formato: CSV o Excel"),
+                CallCoachPoint(kind: "risk", text: "API del almacén lenta en cargas completas"),
+                CallCoachPoint(kind: "owe", text: "Archivo de muestra el jueves"),
+                CallCoachPoint(kind: "number", text: "3 almacenes, ~12.000 SKUs"),
+            ]))
+        }
+        if brief {
+            meeting.brief = CallCoachBrief(title: "Northwind Bakery: warehouse export",
+                                           people: ["Ana Ruiz (ops lead)", "Tom Becker (IT)"],
+                                           goal: "Agree export scope and the first delivery date",
+                                           open: ["File format", "Who owns the SFTP", "Price for daily runs"])
+        }
+        return meeting
+    }
+
+    /// Draws the Meeting page and the chip row onto black, at 2x. With
+    /// ISLETBAR_PROOF_DIR set, the pictures are saved there as PNG files.
+    @MainActor private static func renderPages(_ suite: TestSuite) {
+        let size = CGSize(width: 640 - NotchLayout.horizontalInset * 2, height: NotchLayout.spaciousContentHeight + NotchLayout.meetingExtraHeight)
+        let cases: [(String, CallCoachMeeting)] = [
+            ("meeting-live-points-brief", northwind(points: true, brief: true, error: false)),
+            ("meeting-live-points-no-pack", northwind(points: true, brief: false, error: false)),
+            ("meeting-error", northwind(points: true, brief: true, error: true)),
+        ]
+        let directory = ProcessInfo.processInfo.environment["ISLETBAR_PROOF_DIR"].map { URL(fileURLWithPath: $0) }
+        if let directory { try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
+        func render<V: View>(_ name: String, _ view: V, size: CGSize) {
+            let renderer = ImageRenderer(content: view
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .padding(.horizontal, NotchLayout.horizontalInset).padding(.vertical, 16)
+                .background(Color.black)
+                .environment(\.colorScheme, .dark))
+            renderer.scale = 2
+            guard let image = renderer.cgImage else { suite.expect(false, "the \(name) picture renders"); return }
+            suite.expect(image.width > 0 && image.height > 0, "the \(name) picture renders")
+            guard let directory else { return }
+            let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+            try? data?.write(to: directory.appendingPathComponent(name + ".png"))
+        }
+        for (name, meeting) in cases {
+            render(name, NotchMeetingPage(size: size, meeting: meeting, connection: .connected, isLive: true,
+                                          hidesFromCaptures: true, address: CallCoachSupport.defaultStreamAddress), size: size)
+        }
+        // The compact preset's Meeting page, the smallest it gets.
+        let compact = CGSize(width: 480 + NotchLayout.meetingExtraWidth - NotchLayout.horizontalInset * 2,
+                             height: NotchLayout.compactContentHeight + NotchLayout.meetingExtraHeight)
+        render("meeting-compact-points-brief", NotchMeetingPage(size: compact, meeting: northwind(points: true, brief: true, error: false),
+                                                                connection: .connected, isLive: true, hidesFromCaptures: true,
+                                                                address: CallCoachSupport.defaultStreamAddress), size: compact)
+        let chips = LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NotchActivityPickerLayout.spacing), count: 3),
+                              spacing: NotchActivityPickerLayout.spacing) {
+            NotchActivityChipLabel(symbol: "person.wave.2", title: "Meeting", chosen: false, live: true)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.12)))
+            NotchActivityChipLabel(symbol: "sparkles", title: "AI Agents", chosen: true)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white))
+            NotchActivityChipLabel(symbol: "checklist", title: "Tasks", chosen: false)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.12)))
+        }
+        render("meeting-chip-row", chips, size: CGSize(width: 3 * (70 + 48) + 2 * NotchActivityPickerLayout.spacing,
+                                                       height: NotchActivityPickerLayout.rowHeight))
     }
 }
