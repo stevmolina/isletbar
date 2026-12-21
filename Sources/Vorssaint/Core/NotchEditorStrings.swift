@@ -99,6 +99,7 @@ struct NotchEditorStrings {
         case .recorder: return "Record your screen with optional microphone and system audio."
         case .prompter: return "Read a scrolling script under the camera."
         case .meeting: return "Live call help: the line to say next, from the call coach."
+        case .pokebot: return "Chat with Pokebot, approve its commands and answer its questions."
         case .tasks: return tasksSummary
         }
     }

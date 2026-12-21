@@ -632,6 +632,12 @@ final class NotchService: ObservableObject {
                                  joinsThroughEnd: NotchCalendarSupport.showsJoinButton())
     }
 
+    /// Pokebot claims the closed island while it works, waits on an
+    /// approval or an answer, or has a reply Steven has not read.
+    var hasPokebotActivity: Bool {
+        modules.contains(.pokebot) && MainActor.assumeIsolated { PokebotClient.shared.claimsCompactActivity }
+    }
+
     var hasKeepAwakeActivity: Bool {
         NotchKeepAwakeSupport.showsActivity() && KeepAwakeManager.shared.isActive
     }
@@ -643,7 +649,7 @@ final class NotchService: ObservableObject {
 
     var compactActivities: [NotchCompactActivity] {
         NotchSupport.compactActivities(timer: hasTimerActivity, watch: hasWatchActivity, tasks: hasTaskActivity,
-                                      downloads: hasDownloadActivity,
+                                      downloads: hasDownloadActivity, pokebot: hasPokebotActivity,
                                       agents: hasAgentActivity, calendar: hasCalendarActivity,
                                       music: hasMusicActivity, keepAwake: hasKeepAwakeActivity)
     }
@@ -774,8 +780,26 @@ final class NotchService: ObservableObject {
             return geometry.compactCalendarGeometry(wing: wing, paired: companion != nil, showsJoin: showsJoin)
         // Its reading is a countdown like the timer's, so it takes the timer's wings.
         case .keepAwake: return geometry.compactTimerGeometry(showsDownloads: false, wing: keepAwakeStripWing(in: geometry))
+        case .pokebot: return geometry.compactTimerGeometry(showsDownloads: false, wing: pokebotStripWing(in: geometry))
         default: return geometry
         }
+    }
+
+    /// The wider side for Pokebot: the avatar and name left of the camera,
+    /// the status pill right of it.
+    private func pokebotStripWing(in geometry: NotchGeometry) -> CGFloat {
+        let provisional = geometry.compactTimerGeometry(showsDownloads: false,
+                                                        wing: PokebotSupport.stripWingRange.lowerBound)
+        let inset = provisional.compactActivityEdgeInset(boxHeight: 20, radius: 10)
+        let name = ("Pokebot" as NSString).size(withAttributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .semibold)
+        ]).width.rounded(.up)
+        let label = MainActor.assumeIsolated { (PokebotClient.shared.stripBadge ?? .working).label }
+        let pill = (label as NSString).size(withAttributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .semibold)
+        ]).width.rounded(.up) + 14 + 15
+        let wanted = max(inset + 20 + 6 + name, pill + inset) + NotchTimerSupport.stripCameraGap
+        return min(PokebotSupport.stripWingRange.upperBound, max(PokebotSupport.stripWingRange.lowerBound, wanted))
     }
 
     /// The wider side for open tasks: their mark at one end, the count at
@@ -1253,6 +1277,8 @@ final class NotchService: ObservableObject {
             return layout.watchSurface(reading: watch.headline, thumbnail: watch.showsThumbnail, geometry: geometry)
         case .tasks:
             return layout.taskSurface(count: taskStripCount, geometry: geometry)
+        case .pokebot:
+            return layout.pokebotSurface(badge: MainActor.assumeIsolated { (PokebotClient.shared.stripBadge ?? .working).label }, geometry: geometry)
         case .keepAwake:
             let reading = KeepAwakeManager.shared.endDate.map {
                 NotchKeepAwakeSupport.compactText(until: $0, now: Date(), locale: Locale(identifier: language.rawValue))
@@ -4748,6 +4774,15 @@ final class NotchService: ObservableObject {
 
     private func bindEvents() {
         subscriptions.removeAll()
+        if modules.contains(.pokebot) {
+            // Working, an approval, a question or an unread reply claims or
+            // frees the closed island, and the pill's label sets its width.
+            PokebotClient.shared.objectWillChange.receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    self?.objectWillChange.send()
+                    self?.refreshPresentation()
+                }.store(in: &subscriptions)
+        }
         if modules.contains(.tasks) {
             // A poll can bring a task that waits on Steven, or an approval can
             // clear the last one: Tasks claims or frees the closed island.

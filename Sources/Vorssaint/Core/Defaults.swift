@@ -950,6 +950,10 @@ enum DefaultsKey {
     static let notchMeetingStreamURL = "notchMeetingStreamURL"
     static let notchMeetingHidesFromCaptures = "notchMeetingHidesFromCaptures"
     static let notchPrompterFollowsMeeting = "notchPrompterFollowsMeeting"
+    // Pokebot: chat with the Pokebots Captain through the authenticated bridge.
+    // The bearer token lives only in the Keychain (PokebotTokenStore).
+    static let notchPokebotEnabled = "notchPokebotEnabled"
+    static let notchPokebotBridgeURL = "notchPokebotBridgeURL"
     // Tasks: a paper task list in the island.
     static let notchTasksEnabled = "notchTasksEnabled"
     // The Todoist filter whose tasks the island shows. Registered, so it
@@ -1624,6 +1628,8 @@ enum Defaults {
         DefaultsKey.notchMeetingStreamURL: CallCoachSupport.defaultStreamAddress,
         DefaultsKey.notchMeetingHidesFromCaptures: true,
         DefaultsKey.notchPrompterFollowsMeeting: false,
+        DefaultsKey.notchPokebotEnabled: false,
+        DefaultsKey.notchPokebotBridgeURL: PokebotSupport.defaultBridgeAddress,
         DefaultsKey.notchTasksEnabled: true,
         DefaultsKey.notchTasksTodoistFilter: TodoistClient.defaultFilter,
         DefaultsKey.notchEnabled: false,
