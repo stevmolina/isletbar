@@ -30,11 +30,33 @@ struct CallCoachNow: Codable, Equatable {
 }
 
 struct CallCoachStatus: Codable, Equatable {
-    /// waiting, listening, ended or error.
+    /// waiting, listening, idle, ended or error. Kept as text so a state a
+    /// newer engine adds still decodes; an unknown state is not live.
     var state: String
     var message: String
+    /// What to run to fix an error, like "Run: coach doctor". Older engines
+    /// send none.
+    var hint: String? = nil
+    /// The call this status belongs to. Older engines send none.
+    var session: String? = nil
 
     static let waiting = CallCoachStatus(state: "waiting", message: "")
+
+    static let stateWaiting = "waiting"
+    static let stateListening = "listening"
+    /// The always-on engine runs, but no Wispr recording is live: between calls.
+    static let stateIdle = "idle"
+    static let stateEnded = "ended"
+    static let stateError = "error"
+
+    var isError: Bool { state == Self.stateError }
+    var isIdle: Bool { state == Self.stateIdle }
+
+    /// The error line the page shows: the message, then the hint.
+    var problem: String {
+        [message, hint ?? ""].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }.joined(separator: ". ")
+    }
 }
 
 /// Who is on the call, the goal and the open items, from the context pack the
@@ -57,6 +79,9 @@ struct CallCoachSnapshot: Codable, Equatable {
     var status: CallCoachStatus
     var cards: [CallCoachCard]
     var brief: CallCoachBrief?
+    /// The call these cards belong to. The always-on engine runs many calls,
+    /// and card ids restart at c_1 for each. Older engines send none.
+    var session: String? = nil
 }
 
 enum CallCoachEvent: Equatable {
@@ -126,6 +151,8 @@ struct CallCoachMeeting: Equatable {
     var now: CallCoachNow?
     var status: CallCoachStatus = .waiting
     var brief: CallCoachBrief?
+    /// The engine's call the cards belong to, from the last snapshot.
+    var session: String?
 
     mutating func apply(_ event: CallCoachEvent) {
         switch event {
@@ -136,12 +163,16 @@ struct CallCoachMeeting: Equatable {
         }
     }
 
-    /// A snapshot is the whole meeting so far. A new engine run starts its ids
-    /// again from c_1, so a snapshot that does not extend what the island holds
-    /// replaces it instead of merging two calls.
+    /// A snapshot is the whole meeting so far. A new call (another session)
+    /// or a new engine run starts its ids again from c_1, so a snapshot from
+    /// another session, or one that does not extend what the island holds,
+    /// replaces it instead of merging two calls. A new session with no cards
+    /// yet clears the old call.
     mutating func apply(_ snapshot: CallCoachSnapshot) {
-        let continues = zip(cards, snapshot.cards).allSatisfy { $0.id == $1.id }
+        let sameSession = snapshot.session == session
+        let continues = sameSession && zip(cards, snapshot.cards).allSatisfy { $0.id == $1.id }
         if !continues { cards = [] }
+        session = snapshot.session
         for card in snapshot.cards { append(card) }
         now = snapshot.now
         status = snapshot.status
@@ -221,10 +252,78 @@ enum CallCoachSupport {
         min(10, 0.5 * pow(2, Double(max(0, attempt))))
     }
 
-    /// A meeting is live while the stream answers and the engine has not said
-    /// the call ended. Only then does hover open the page and the island hide
-    /// from captures.
+    /// A meeting is live while the stream answers and the engine is waiting
+    /// for, following or failing on a call. Idle (between calls), ended and
+    /// any state this build does not know are not live. Only a live meeting
+    /// makes hover open the page and the island hide from captures.
     static func isLive(connection: CallCoachConnection, status: CallCoachStatus) -> Bool {
-        connection == .connected && status.state != "ended"
+        guard connection == .connected else { return false }
+        return [CallCoachStatus.stateWaiting, CallCoachStatus.stateListening, CallCoachStatus.stateError]
+            .contains(status.state)
+    }
+
+    /// While the Meeting page is off, the client still asks the engine this
+    /// often whether a call is live, so it can say why the page is missing.
+    static let hiddenPollInterval: TimeInterval = 30
+
+    static let clientHeaderName = "X-Coach-Client"
+
+    /// Sent on every request, so the engine can list who follows it and
+    /// `coach doctor` can check the island is connected and shows the page.
+    static func clientHeader(commit: String?, meetingShown: Bool) -> String {
+        let trimmed = (commit ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return "isletbar; commit=\(trimmed.isEmpty ? "unknown" : trimmed); meeting=\(meetingShown ? "shown" : "hidden")"
+    }
+
+    /// The source commit build.sh stamps into every bundle, release included.
+    static let sourceCommitInfoKey = "IsletbarSourceCommit"
+
+    static func sourceCommit(info: [String: Any]?) -> String? {
+        guard let value = info?[sourceCommitInfoKey] as? String,
+              !value.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return value
+    }
+}
+
+/// Decides when to tell the user a call is live while the Meeting page does
+/// not show: once per engine run. A failed check (the engine went away) starts
+/// a new run, so the next live call after a restart says it again.
+struct CallCoachHiddenLiveNotice {
+    private(set) var shown = false
+
+    /// Pass the engine's status, or nil when it did not answer. True means
+    /// show the notice now.
+    mutating func see(_ status: CallCoachStatus?) -> Bool {
+        guard let status else { shown = false; return false }
+        guard !shown, CallCoachSupport.isLive(connection: .connected, status: status) else { return false }
+        shown = true
+        return true
+    }
+}
+
+/// Watches UserDefaults keys with KVO. Unlike UserDefaults.didChangeNotification,
+/// KVO also fires when another process writes the key (`defaults write` from a
+/// terminal), so the island follows those too. The handler can run on any thread.
+final class CallCoachDefaultsObserver: NSObject {
+    private let defaults: UserDefaults
+    private let keys: [String]
+    private let handler: (String) -> Void
+
+    init(defaults: UserDefaults = .standard, keys: [String], handler: @escaping (String) -> Void) {
+        self.defaults = defaults
+        self.keys = keys
+        self.handler = handler
+        super.init()
+        for key in keys { defaults.addObserver(self, forKeyPath: key, options: [.new], context: nil) }
+    }
+
+    deinit {
+        for key in keys { defaults.removeObserver(self, forKeyPath: key) }
+    }
+
+    override func observeValue(forKeyPath keyPath: String?, of object: Any?,
+                               change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
+        guard let keyPath, keys.contains(keyPath) else { return }
+        handler(keyPath)
     }
 }
