@@ -258,7 +258,24 @@ enum CallCoachTests {
         suite.expect(NotchSupport.showsInCaptures(in: defaults, meetingLive: false), "no meeting keeps the general choice")
         suite.expect(!NotchSupport.showsInCaptures(in: defaults, meetingLive: true), "a live meeting hides the island by default")
         defaults.set(false, forKey: DefaultsKey.notchMeetingHidesFromCaptures)
-        suite.expect(NotchSupport.showsInCaptures(in: defaults, meetingLive: true), "the Meeting switch can let the island show")
+        suite.expect(!NotchSupport.showsInCaptures(in: defaults, meetingLive: true), "no setting lets a live meeting into captures")
+        do {
+            let guardian = CaptureGuard.shared
+            let before = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 40, height: 40), styleMask: .borderless, backing: .buffered, defer: true)
+            before.sharingType = .readOnly
+            let kept = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 40, height: 40), styleMask: .borderless, backing: .buffered, defer: true)
+            kept.sharingType = .none
+            guardian.apply(live: true)
+            suite.expect(before.sharingType == .none, "a live call hides every app window from captures")
+            let late = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 40, height: 40), styleMask: .borderless, backing: .buffered, defer: true)
+            late.sharingType = .readOnly
+            NotificationCenter.default.post(name: NSWindow.didUpdateNotification, object: late)
+            suite.expect(late.sharingType == .none, "a window that appears during the call is hidden too")
+            guardian.apply(live: false)
+            suite.expect(before.sharingType == .readOnly && late.sharingType == .readOnly,
+                         "the call ending gives windows their sharing back")
+            suite.expect(kept.sharingType == .none, "a window that was already hidden stays hidden")
+        }
         defaults.set(false, forKey: DefaultsKey.notchShowInCaptures)
         suite.expect(!NotchSupport.showsInCaptures(in: defaults, meetingLive: true), "the general opt-out still hides it")
         suite.expect(!NotchSupport.modules(in: defaults).contains(.meeting), "the Meeting page is off until turned on")

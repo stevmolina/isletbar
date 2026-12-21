@@ -1722,11 +1722,19 @@ final class NotchService: ObservableObject {
         let sharing: NSWindow.SharingType = NotchSupport.showsInCaptures() ? .readOnly : .none
         let panels: [NSWindow?] = [panel] + mirrors.values.map { $0.host.panel }
         for case let window? in panels where window.sharingType != sharing { window.sharingType = sharing }
+        CaptureGuard.shared.managesOwnSharing = { [weak self] in self?.managesSharing(of: $0) == true }
+        CaptureGuard.shared.apply(live: NotchSupport.meetingLive)
         // The row under the closed island gains or loses its Meeting chip.
         if showsCompactActivityPicker {
             objectWillChange.send()
             refreshPresentation()
         }
+    }
+
+    /// The island and its copies set their own sharing; the capture guard
+    /// leaves them to it when a call ends.
+    func managesSharing(of window: NSWindow) -> Bool {
+        window === panel || mirrors.values.contains { $0.host.panel === window }
     }
 
     /// The Meeting chip under the closed island opens the Meeting page.
