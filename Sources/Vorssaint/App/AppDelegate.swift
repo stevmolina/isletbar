@@ -92,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // Before any island UI exists: the registry falls back to the legacy
         // views until the sections are wired.
         NotchBuiltinSections.register()
+        CallCoachClient.shared.start()
         GlobalShortcut.startObservingKeyboardLayout()
         // UNUserNotificationCenter aborts in a process without a bundle;
         // guard keeps ad-hoc runs of the bare binary alive for probing.
@@ -256,6 +257,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             #if VORSSAINT_DEVELOPMENT
+            // `--open-notch <page>`: opens the island pinned on that page
+            // without taking focus, for proof captures on a shared Mac.
+            if let flag = CommandLine.arguments.firstIndex(of: "--open-notch"),
+               let module = CommandLine.arguments.dropFirst(flag + 1).first.flatMap(NotchModule.init(rawValue:)) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    NotchService.shared.open(module, pinned: true, takeFocus: false)
+                }
+            }
             if CommandLine.arguments.contains("--preview-notch-tour") {
                 self.showUpdateHighlights(isReview: true)
                 return

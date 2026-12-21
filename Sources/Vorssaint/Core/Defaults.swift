@@ -945,6 +945,11 @@ enum DefaultsKey {
     static let notchWatchEnabled = "notchWatchEnabled"
     static let notchWatchSound = "notchWatchSound"
     static let notchWatchCondition = "notchWatchCondition"
+    // Meeting: live call help from the call-coach engine's card stream.
+    static let notchMeetingEnabled = "notchMeetingEnabled"
+    static let notchMeetingStreamURL = "notchMeetingStreamURL"
+    static let notchMeetingHidesFromCaptures = "notchMeetingHidesFromCaptures"
+    static let notchPrompterFollowsMeeting = "notchPrompterFollowsMeeting"
     // Tasks: a paper task list in the island.
     static let notchTasksEnabled = "notchTasksEnabled"
     // The Todoist filter whose tasks the island shows. Registered, so it
@@ -1615,6 +1620,10 @@ enum Defaults {
         DefaultsKey.notchWatchEnabled: true,
         DefaultsKey.notchWatchSound: true,
         DefaultsKey.notchWatchCondition: NotchWatchCondition.changes.rawValue,
+        DefaultsKey.notchMeetingEnabled: false,
+        DefaultsKey.notchMeetingStreamURL: CallCoachSupport.defaultStreamAddress,
+        DefaultsKey.notchMeetingHidesFromCaptures: true,
+        DefaultsKey.notchPrompterFollowsMeeting: false,
         DefaultsKey.notchTasksEnabled: true,
         DefaultsKey.notchTasksTodoistFilter: TodoistClient.defaultFilter,
         DefaultsKey.notchEnabled: false,

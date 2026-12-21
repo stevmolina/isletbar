@@ -180,6 +180,7 @@ struct NotchPagePreview: View {
         case .watch: NotchWatchView(size: size)
         case .recorder: NotchRecorderView().disabled(true)
         case .prompter: NotchPrompterView(player: NotchPrompter())
+        case .meeting: NotchMeetingView(size: size)
         case .tasks: NotchTasksView(size: size)
         }
     }
@@ -411,6 +412,7 @@ extension NotchModule {
         case .watch: return .purple
         case .recorder: return .red
         case .prompter: return .cyan
+        case .meeting: return .mint
         case .tasks: return Color(red: 0.32, green: 0.68, blue: 0.42)
         }
     }

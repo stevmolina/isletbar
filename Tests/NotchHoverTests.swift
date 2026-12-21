@@ -165,6 +165,8 @@ enum NotchHoverTests {
         }
         var openings = 0, closures = 0, feedbacks = 0
         var requestedModule: NotchModule?
+        /// The production island answers Meeting while a call stream is live.
+        var hoverDestination: NotchModule?
         func open(_ module: NotchModule? = nil, takeFocus: Bool) {
             requestedModule = module
             openings += 1; expanded = true; openedByHover = !takeFocus
@@ -448,6 +450,15 @@ enum NotchHoverTests {
         for handler in Array(NSEvent.global.values) { handler(NSEvent()) }
         suite.expect(heldPreviewHovered == [true, false],
                      "the pointer leaving a simulated cutout hidden in full screen lets its held capture dismiss again")
+        do {
+            let service = fixture(physical: true)
+            service.hoverDestination = .meeting
+            service.hover(true)
+            DispatchQueue.main.advance(0.26)
+            suite.expect(service.openings == 1 && service.requestedModule == .meeting,
+                         "while a meeting stream is live, hover opens the island on the Meeting page")
+            leave(service)
+        }
         for physical in [false, true] {
             let service = fixture(physical: physical)
             let resting = service.surfaceSize
@@ -463,6 +474,7 @@ enum NotchHoverTests {
             DispatchQueue.main.advance(0.06)
             suite.expect(service.openings == 1 && service.openedByHover && service.hoverWork == nil,
                    "a deliberate hover opens after the default 250 ms on both physical and simulated cutouts")
+            suite.expect(service.requestedModule == nil, "with no live meeting, hover reopens where the island was")
             leave(service)
             let closing = service.hoverWork
             DispatchQueue.main.advance(0.10)

@@ -7,7 +7,7 @@ import Foundation
 import CoreGraphics
 
 enum NotchModule: String, CaseIterable, Identifiable {
-    case controls, mixer, music, clipboard, captures, files, system, tools, calendar, notifications, timer, camera, downloads, scratchpad, agents, watch, tasks, prompter, recorder
+    case controls, mixer, music, clipboard, captures, files, system, tools, calendar, notifications, timer, camera, downloads, scratchpad, agents, watch, tasks, prompter, recorder, meeting
     var id: String { rawValue }
 
     var symbol: String {
@@ -33,6 +33,7 @@ enum NotchModule: String, CaseIterable, Identifiable {
         case .watch: return "eye"
         case .recorder: return "record.circle"
         case .prompter: return "text.aligncenter"
+        case .meeting: return "person.wave.2"
         case .tasks: return "checklist"
         }
     }
@@ -58,13 +59,14 @@ enum NotchModule: String, CaseIterable, Identifiable {
         case .watch: return "o"
         case .prompter: return "l"
         case .recorder: return "e"
+        case .meeting: return "j"
         case .tasks: return "k"
         }
     }
 
     func isAvailable(in defaults: UserDefaults = .standard) -> Bool {
         switch self {
-        case .controls, .music, .prompter: return true
+        case .controls, .music, .prompter, .meeting: return true
         case .recorder: return NotchSectionRegistry.shared.isEnabled(.recorder, defaults: defaults)
             ?? AppFeature.screenRecorder.isAvailable(in: defaults)
         case .timer: return AppFeature.notchTimer.isAvailable(in: defaults)
@@ -1911,6 +1913,7 @@ enum NotchSupport {
                 && ($0 != .agents || defaults.bool(forKey: DefaultsKey.notchAgentsEnabled))
                 && ($0 != .watch || defaults.bool(forKey: DefaultsKey.notchWatchEnabled))
                 && ($0 != .tasks || defaults.bool(forKey: DefaultsKey.notchTasksEnabled))
+                && ($0 != .meeting || defaults.bool(forKey: DefaultsKey.notchMeetingEnabled))
         }
     }
 
@@ -1932,8 +1935,15 @@ enum NotchSupport {
         defaults.bool(forKey: DefaultsKey.notchMusicShowVolume) && AppFeature.mixer.isAvailable(in: defaults)
     }
 
-    static func showsInCaptures(in defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: DefaultsKey.notchShowInCaptures) as? Bool ?? true
+    /// Set by the call-coach client while a meeting stream is live.
+    static var meetingLive = false
+
+    /// While a meeting is live the island stays out of screenshots, recordings
+    /// and screen shares whatever the general choice, unless the Meeting page's
+    /// own switch lets it show.
+    static func showsInCaptures(in defaults: UserDefaults = .standard, meetingLive: Bool = NotchSupport.meetingLive) -> Bool {
+        if meetingLive, defaults.object(forKey: DefaultsKey.notchMeetingHidesFromCaptures) as? Bool ?? true { return false }
+        return defaults.object(forKey: DefaultsKey.notchShowInCaptures) as? Bool ?? true
     }
 
     /// The closed island may cover the menus instead of giving way to them.
@@ -2846,7 +2856,7 @@ struct NotchGeometry: Equatable {
                 // Only the cards a person chose; a short set leaves a short island.
                 contentHeight = min(budget, agentsHeight.map { $0 > 0 ? $0 : NotchLayout.emptyHeight } ?? budget)
             // Lists and previews fill the chosen content budget.
-            case .mixer, .calendar, .clipboard, .captures, .files, .notifications, .downloads, .camera, .scratchpad, .watch, .tasks, .prompter, .recorder:
+            case .mixer, .calendar, .clipboard, .captures, .files, .notifications, .downloads, .camera, .scratchpad, .watch, .tasks, .prompter, .recorder, .meeting:
                 contentHeight = budget
             }
         }
