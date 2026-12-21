@@ -1952,7 +1952,8 @@ enum NotchSupport {
     /// and screen shares whatever the general choice, unless the Meeting page's
     /// own switch lets it show.
     static func showsInCaptures(in defaults: UserDefaults = .standard, meetingLive: Bool = NotchSupport.meetingLive) -> Bool {
-        if meetingLive, defaults.object(forKey: DefaultsKey.notchMeetingHidesFromCaptures) as? Bool ?? true { return false }
+        // A live call is never in a capture: no setting can turn this off.
+        if meetingLive { return false }
         return defaults.object(forKey: DefaultsKey.notchShowInCaptures) as? Bool ?? true
     }
 

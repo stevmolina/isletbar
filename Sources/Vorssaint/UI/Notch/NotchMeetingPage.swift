@@ -71,7 +71,6 @@ struct NotchMeetingPage: View {
                     .labelStyle(.titleAndIcon)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.white.opacity(0.55))
-                    .help("Screenshots, recordings and screen shares leave the island out while the meeting is live.")
             }
         }
     }
@@ -89,7 +88,6 @@ struct NotchMeetingPage: View {
             Text(verbatim: text).font(.system(size: 12, weight: .semibold)).lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
-                .help(text)
         }
         .foregroundStyle(.orange)
         .padding(.horizontal, 8).padding(.vertical, 5)
@@ -143,7 +141,6 @@ struct NotchMeetingPage: View {
                 .truncationMode(.tail)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
-                .help(card.note.isEmpty ? card.say : card.say + "\n\n" + card.note)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .id(card.id)
@@ -213,7 +210,6 @@ struct NotchMeetingPage: View {
                 .lineLimit(2)
                 .truncationMode(.tail)
                 .fixedSize(horizontal: false, vertical: true)
-                .help(point.text)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -226,30 +222,27 @@ struct NotchMeetingPage: View {
         VStack(alignment: .leading, spacing: 6) {
             if let title = brief.title, !title.isEmpty {
                 Text(verbatim: title).font(.system(size: 18, weight: .semibold)).lineLimit(2)
-                    .help(title)
             }
             // One line each: the engine's people can be whole sentences.
             let people = brief.people ?? []
             ForEach(Array(people.prefix(3).enumerated()), id: \.offset) { index, person in
                 Label(person, systemImage: "person").font(.system(size: 13)).lineLimit(1)
-                    .opacity(index == 0 ? 1 : 0.85).help(person)
+                    .opacity(index == 0 ? 1 : 0.85)
             }
             if people.count > 3 {
                 Text(verbatim: "+\(people.count - 3) more").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
-                    .help(people.dropFirst(3).joined(separator: "\n"))
             }
             if let goal = brief.goal, !goal.isEmpty {
                 Label(goal, systemImage: "target")
-                    .font(.system(size: 13)).lineLimit(3).help(goal)
+                    .font(.system(size: 13)).lineLimit(3)
             }
             let open = brief.open ?? []
             ForEach(Array(open.prefix(4).enumerated()), id: \.offset) { _, item in
                 Text(verbatim: "• " + item).font(.system(size: 12)).foregroundStyle(.white.opacity(0.8))
-                    .lineLimit(1).help(item)
+                    .lineLimit(1)
             }
             if open.count > 4 {
                 Text(verbatim: "+\(open.count - 4) more").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
-                    .help(open.dropFirst(4).joined(separator: "\n"))
             }
             Spacer(minLength: 0)
             Text(waitingMessage).font(.system(size: 10)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
@@ -265,15 +258,12 @@ struct NotchMeetingPage: View {
         return VStack(alignment: .leading, spacing: 2) {
             if !head.isEmpty {
                 Label { Text(verbatim: head).lineLimit(1) } icon: { Image(systemName: "person.2") }
-                    .help(head)
             }
             if let goal = brief.goal, !goal.isEmpty {
                 Label { Text(verbatim: goal).lineLimit(1) } icon: { Image(systemName: "target") }
-                    .help(goal)
             }
             if !open.isEmpty {
                 Label { Text(verbatim: open).lineLimit(1) } icon: { Image(systemName: "circle.dotted") }
-                    .help((brief.open ?? []).joined(separator: "\n"))
             }
         }
         .font(.system(size: 10.5))
@@ -317,7 +307,6 @@ struct NotchMeetingPage: View {
                 .strikethrough(replaced)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .help(text)
         }
         .opacity(flagged ? 0.9 : replaced ? 0.35 : 0.55)
     }

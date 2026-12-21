@@ -8,22 +8,20 @@ import SwiftUI
 struct NotchMeetingView: View {
     let size: CGSize
     @ObservedObject private var client = CallCoachClient.shared
-    @AppStorage(DefaultsKey.notchMeetingHidesFromCaptures) private var hidesFromCaptures = true
     @AppStorage(DefaultsKey.notchMeetingStreamURL) private var address = CallCoachSupport.defaultStreamAddress
 
     var body: some View {
         NotchMeetingPage(size: size, meeting: client.meeting, connection: client.connection, isLive: client.isLive,
-                         hidesFromCaptures: hidesFromCaptures,
+                         hidesFromCaptures: true,
                          address: CallCoachSupport.baseURL(from: address)?.absoluteString ?? "")
     }
 }
 
 /// The Meeting row in Notch settings: on or off, the engine's address, and
-/// whether the island hides from captures while a meeting is live.
+/// the note that a live meeting is never in a capture.
 struct NotchMeetingSettingsControls: View {
     @AppStorage(DefaultsKey.notchMeetingEnabled) private var enabled = false
     @AppStorage(DefaultsKey.notchMeetingStreamURL) private var address = CallCoachSupport.defaultStreamAddress
-    @AppStorage(DefaultsKey.notchMeetingHidesFromCaptures) private var hides = true
     @State private var draft = ""
 
     var body: some View {
@@ -45,15 +43,13 @@ struct NotchMeetingSettingsControls: View {
                     Text("Use an http or https address, like http://127.0.0.1:4747.")
                         .font(.caption).foregroundStyle(.orange)
                 }
-                Toggle("Hide the island from captures during meetings", isOn: $hides)
-                Text("Screenshots, recordings and screen shares leave the island out while a meeting is live, whatever the general capture choice.")
+                Text("While a call is live, screenshots, recordings and screen shares never show the island or any Isletbar window.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .onAppear { draft = address }
         .onChange(of: enabled) { NotchService.shared.syncWithPreferences() }
-        .onChange(of: hides) { NotchService.shared.meetingLiveChanged() }
     }
 
     private func save() {
