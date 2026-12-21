@@ -1682,6 +1682,19 @@ final class NotchService: ObservableObject {
         if closesCommandBar { commandBarDidClose() }
     }
 
+    /// Where a hover opening lands: the Meeting page while a meeting stream is
+    /// live, otherwise wherever the island would reopen.
+    var hoverDestination: NotchModule? {
+        NotchSupport.meetingLive && modules.contains(.meeting) ? .meeting : nil
+    }
+
+    /// A meeting going live or ending changes whether captures see the island.
+    func meetingLiveChanged() {
+        let sharing: NSWindow.SharingType = NotchSupport.showsInCaptures() ? .readOnly : .none
+        let panels: [NSWindow?] = [panel] + mirrors.values.map { $0.host.panel }
+        for case let window? in panels where window.sharingType != sharing { window.sharingType = sharing }
+    }
+
     func collapse() {
         guard captureControls == nil, !heldDrag else { return }
         let closeCapture = detachCaptureIfClosingOnCollapse()
@@ -1854,7 +1867,7 @@ final class NotchService: ObservableObject {
                 // Following the closed island ends as it opens or peeks.
                 self.removeHoverExitMonitors()
                 if UserDefaults.standard.bool(forKey: DefaultsKey.notchHoverExpands) {
-                    self.open(takeFocus: false)
+                    self.open(self.hoverDestination, takeFocus: false)
                 } else {
                     self.mutatePresentation(transitionContent: .reveal) { self.peeking = true }
                     self.provideHapticFeedback()
