@@ -16,6 +16,9 @@ struct NotchMeetingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             statusRow
+            if showsProblem {
+                problemLine
+            }
             if let current = meeting.current {
                 currentCard(current)
             } else if let brief = meeting.brief, !brief.isEmpty, client.connection == .connected {
@@ -60,11 +63,38 @@ struct NotchMeetingView: View {
         }
     }
 
+    /// The engine said something went wrong: it stays above the cards, even
+    /// while a line is up, until the engine says otherwise.
+    private var showsProblem: Bool {
+        client.connection == .connected && meeting.status.isError
+    }
+
+    private var problemLine: some View {
+        let text = meeting.status.problem.isEmpty ? "The call coach hit a problem. Run: coach doctor" : meeting.status.problem
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11))
+            Text(verbatim: text).font(.system(size: 12, weight: .semibold)).lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .help(text)
+        }
+        .foregroundStyle(.orange)
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+
     private var connectionLabel: String {
         switch client.connection {
         case .off: return "Meeting page is off"
         case .connecting: return "Connecting to the coach"
-        case .connected: return meeting.status.state == "ended" ? "Call ended" : "Live"
+        case .connected:
+            switch meeting.status.state {
+            case CallCoachStatus.stateEnded: return "Call ended"
+            case CallCoachStatus.stateIdle: return "Standing by"
+            case CallCoachStatus.stateError: return "Coach problem"
+            default: return "Live"
+            }
         case .reconnecting: return "Reconnecting"
         case .engineOff: return "Engine off"
         }
@@ -72,7 +102,12 @@ struct NotchMeetingView: View {
 
     private var connectionColor: Color {
         switch client.connection {
-        case .connected: return meeting.status.state == "ended" ? .gray : meeting.status.state == "error" ? .orange : .green
+        case .connected:
+            switch meeting.status.state {
+            case CallCoachStatus.stateEnded, CallCoachStatus.stateIdle: return .gray
+            case CallCoachStatus.stateError: return .orange
+            default: return .green
+            }
         case .connecting, .reconnecting: return .yellow
         case .engineOff, .off: return .gray
         }
@@ -106,7 +141,9 @@ struct NotchMeetingView: View {
         VStack(spacing: 6) {
             Spacer(minLength: 0)
             Image(systemName: client.connection == .engineOff ? "powerplug" : "person.wave.2").font(.title2)
+                .foregroundStyle(standingBy ? .white.opacity(0.5) : .white)
             Text(waitingMessage).font(.system(size: 13, weight: .medium)).multilineTextAlignment(.center)
+                .foregroundStyle(standingBy ? .white.opacity(0.55) : .white)
             if client.connection == .engineOff || client.connection == .off {
                 Text(verbatim: CallCoachSupport.baseURL(from: UserDefaults.standard.string(forKey: DefaultsKey.notchMeetingStreamURL))?.absoluteString ?? "")
                     .font(.system(size: 10).monospaced()).foregroundStyle(.white.opacity(0.45))
@@ -153,11 +190,21 @@ struct NotchMeetingView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    /// The always-on engine runs, but no call is being recorded.
+    private var standingBy: Bool {
+        client.connection == .connected && meeting.status.isIdle
+    }
+
     private var waitingMessage: String {
         switch client.connection {
         case .off: return "Turn on the Meeting page in Notch settings."
-        case .engineOff: return "No call coach answers at this address. Start the engine and the page connects by itself."
+        case .engineOff: return "Engine not running. Run: coach doctor"
         case .connecting, .reconnecting: return "Reaching the call coach…"
+        case .connected where meeting.status.isIdle:
+            return meeting.status.message.isEmpty ? "Coach on, waiting for a call" : meeting.status.message
+        case .connected where meeting.status.isError:
+            // The problem line above already carries the message.
+            return "Lines show here again once the coach is back."
         case .connected:
             return meeting.status.message.isEmpty ? "Listening. Lines show here when the coach has one." : meeting.status.message
         }

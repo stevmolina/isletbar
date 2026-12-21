@@ -41,4 +41,12 @@ enum AppInfo {
     static var buildCommit: String? {
         Bundle.main.object(forInfoDictionaryKey: "VorssaintBuildCommit") as? String
     }
+
+    /// The full git commit any build, release included, was compiled from,
+    /// with "-dirty" for uncommitted changes. build.sh stamps it; nil when the
+    /// bundle was built some other way. Sent to the call coach so `coach doctor`
+    /// can tell which code the island runs.
+    static var sourceCommit: String? {
+        CallCoachSupport.sourceCommit(info: Bundle.main.infoDictionary)
+    }
 }

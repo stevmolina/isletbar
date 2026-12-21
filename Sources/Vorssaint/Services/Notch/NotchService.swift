@@ -1688,6 +1688,25 @@ final class NotchService: ObservableObject {
         NotchSupport.meetingLive && modules.contains(.meeting) ? .meeting : nil
     }
 
+    /// A Meeting setting changed where didChangeNotification cannot see it
+    /// (another process's `defaults write`), or the coach's stream connected:
+    /// read the settings again, as any in-app change does.
+    func preferencesChangedOutside() {
+        schedulePreferenceSync()
+    }
+
+    /// Says a call coach is live while the Meeting page is not in the island.
+    /// It borrows the Agents notice, or the Notifications one when Agents is
+    /// off; with both off there is nowhere to say it, and the engine still
+    /// learns from the request header that the page is hidden.
+    @discardableResult
+    func showCallCoachHiddenNotice(title: String, detail: String) -> Bool {
+        for event in [NotchEvent.agents, .systemNotification] where NotchSupport.routes(event) {
+            return show(NotchNotice(event: event, title: title, detail: detail, symbol: "person.wave.2"))
+        }
+        return false
+    }
+
     /// A meeting going live or ending changes whether captures see the island.
     func meetingLiveChanged() {
         let sharing: NSWindow.SharingType = NotchSupport.showsInCaptures() ? .readOnly : .none

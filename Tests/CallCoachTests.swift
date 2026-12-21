@@ -123,6 +123,64 @@ enum CallCoachTests {
         suite.expect(!CallCoachSupport.isLive(connection: .connected, status: CallCoachStatus(state: "ended", message: "")),
                      "an ended call is no longer live")
         suite.expect(!CallCoachSupport.isLive(connection: .reconnecting, status: listening), "a dropped stream is not live")
+        suite.expect(CallCoachSupport.isLive(connection: .connected, status: .waiting), "waiting for the transcript is live")
+        suite.expect(CallCoachSupport.isLive(connection: .connected, status: CallCoachStatus(state: "error", message: "x")),
+                     "an engine in error during a call is still live")
+        suite.expect(!CallCoachSupport.isLive(connection: .connected, status: CallCoachStatus(state: "idle", message: "")),
+                     "an idle engine between calls is not live")
+        suite.expect(!CallCoachSupport.isLive(connection: .connected, status: CallCoachStatus(state: "napping", message: "")),
+                     "a state this build does not know is not live")
+
+        // Status hint: optional, so old engines still decode.
+        let withHint = events("event: status\ndata: {\"state\":\"error\",\"message\":\"Claude limit reached, resets 15:20\",\"hint\":\"Run: coach doctor\"}\n\n")
+        if case .status(let status)? = withHint.first {
+            suite.expect(status.isError && status.hint == "Run: coach doctor"
+                         && status.problem == "Claude limit reached, resets 15:20 Run: coach doctor",
+                         "an error status carries its hint into the problem line")
+        } else { suite.expect(false, "an error status with a hint decodes") }
+        let oldStatus = try? JSONDecoder().decode(CallCoachStatus.self, from: Data(#"{"state":"idle","message":""}"#.utf8))
+        suite.expect(oldStatus?.hint == nil && oldStatus?.session == nil && oldStatus?.isIdle == true,
+                     "a status without hint or session still decodes")
+
+        // The client header the engine lists for coach doctor.
+        suite.expect(CallCoachSupport.clientHeader(commit: "abc123", meetingShown: true)
+                     == "isletbar; commit=abc123; meeting=shown", "the header names the commit and a shown page")
+        suite.expect(CallCoachSupport.clientHeader(commit: nil, meetingShown: false)
+                     == "isletbar; commit=unknown; meeting=hidden", "a build with no stamp says unknown, and a hidden page says hidden")
+        suite.expect(CallCoachSupport.sourceCommit(info: [CallCoachSupport.sourceCommitInfoKey: "f00d-dirty"]) == "f00d-dirty"
+                     && CallCoachSupport.sourceCommit(info: [:]) == nil && CallCoachSupport.sourceCommit(info: nil) == nil,
+                     "the source commit is read from the bundle's Info.plist")
+
+        // Page off, call live: say so once per engine run.
+        var notice = CallCoachHiddenLiveNotice()
+        suite.expect(!notice.see(CallCoachStatus(state: "idle", message: "")), "no notice between calls")
+        suite.expect(notice.see(listening), "a live call with the page off shows the notice")
+        suite.expect(!notice.see(listening), "the notice shows once")
+        suite.expect(!notice.see(CallCoachStatus(state: "idle", message: "")) && !notice.see(listening),
+                     "a second call in the same engine run stays quiet")
+        suite.expect(!notice.see(nil) && notice.see(listening), "after the engine goes away, a new run may say it again")
+
+        // Sessions: the always-on engine restarts card ids for each call.
+        func sessionSnapshot(_ session: String?, _ ids: [String]) -> CallCoachSnapshot {
+            CallCoachSnapshot(now: nil, status: listening, cards: ids.map { card($0, "answer") }, brief: nil, session: session)
+        }
+        var calls = CallCoachMeeting()
+        calls.apply(sessionSnapshot("s1", ["c_1", "c_2"]))
+        calls.apply(.card(card("c_3", "answer")))
+        calls.apply(sessionSnapshot("s1", ["c_1", "c_2", "c_3", "c_4"]))
+        suite.expect(calls.cards.map(\.id) == ["c_1", "c_2", "c_3", "c_4"] && calls.session == "s1",
+                     "a snapshot from the same session continues the call")
+        calls.apply(sessionSnapshot("s2", ["c_1"]))
+        suite.expect(calls.cards.map(\.id) == ["c_1"] && calls.session == "s2", "a snapshot from a new session replaces the call")
+        calls.brief = CallCoachBrief(title: "old", people: nil, goal: nil, open: nil)
+        calls.now = CallCoachNow(at: "9:00", text: "old")
+        calls.apply(sessionSnapshot("s3", []))
+        suite.expect(calls.cards.isEmpty && calls.brief == nil && calls.now == nil && calls.session == "s3",
+                     "a new session with no cards yet clears the old call")
+        let sessionDecoded = try? JSONDecoder().decode(CallCoachSnapshot.self, from: Data("""
+        {"now":null,"status":{"state":"idle","message":"","session":null},"cards":[],"session":"s9"}
+        """.utf8))
+        suite.expect(sessionDecoded?.session == "s9", "the snapshot's session decodes")
 
         let domain = "com.stevmolina.isletbar.tests.call-coach"
         let defaults = UserDefaults(suiteName: domain)!
@@ -135,7 +193,18 @@ enum CallCoachTests {
         defaults.set(false, forKey: DefaultsKey.notchShowInCaptures)
         suite.expect(!NotchSupport.showsInCaptures(in: defaults, meetingLive: true), "the general opt-out still hides it")
         suite.expect(!NotchSupport.modules(in: defaults).contains(.meeting), "the Meeting page is off until turned on")
+        var seenKeys: [String] = []
+        let observer = CallCoachDefaultsObserver(defaults: defaults,
+                                                 keys: [DefaultsKey.notchMeetingEnabled, DefaultsKey.notchMeetingStreamURL]) {
+            seenKeys.append($0)
+        }
         defaults.set(true, forKey: DefaultsKey.notchMeetingEnabled)
         suite.expect(NotchSupport.modules(in: defaults).contains(.meeting), "turning it on adds the page")
+        defaults.set("http://127.0.0.1:4848", forKey: DefaultsKey.notchMeetingStreamURL)
+        defaults.set(true, forKey: DefaultsKey.notchMeetingHidesFromCaptures)
+        suite.expect(seenKeys.contains(DefaultsKey.notchMeetingEnabled) && seenKeys.contains(DefaultsKey.notchMeetingStreamURL)
+                     && !seenKeys.contains(DefaultsKey.notchMeetingHidesFromCaptures),
+                     "the Meeting keys are watched with KVO, which also sees writes from another process")
+        withExtendedLifetime(observer) {}
     }
 }

@@ -769,6 +769,12 @@ if (( DEV )); then
     /usr/libexec/PlistBuddy -c "Add :VorssaintBuildCommit string '$SHA · $(date '+%Y-%m-%d %H:%M')'" "$STAGE/Contents/Info.plist"
     echo "  stamped dev build: $SHA"
 fi
+# Every build, release included, names the full commit it came from, so the
+# call coach (and anyone reading the installed Info.plist) can tell which code runs.
+SOURCE_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+[[ -n "$(git status --porcelain 2>/dev/null)" ]] && SOURCE_COMMIT="$SOURCE_COMMIT-dirty"
+/usr/libexec/PlistBuddy -c "Add :IsletbarSourceCommit string '$SOURCE_COMMIT'" "$STAGE/Contents/Info.plist"
+echo "  source commit: $SOURCE_COMMIT"
 FAN_HELPER_VERSION="$(
     export LC_ALL=C
     /usr/bin/shasum -a 256 \
