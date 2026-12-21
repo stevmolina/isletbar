@@ -17,6 +17,8 @@ final class CallCoachClient: ObservableObject {
     @Published private(set) var connection: CallCoachConnection = .off
     /// Connected, and the engine has not said the call ended.
     @Published private(set) var isLive = false
+    /// Connected, and the engine still shows the call that just ended.
+    @Published private(set) var isLastCall = false
 
     private var task: Task<Void, Never>?
     private var runningAddress: String?
@@ -198,9 +200,12 @@ final class CallCoachClient: ObservableObject {
 
     private func updateLive() {
         let live = enabled && CallCoachSupport.isLive(connection: connection, status: meeting.status)
-        guard live != isLive else { return }
+        let lastCall = enabled && CallCoachSupport.showsLastCall(connection: connection, status: meeting.status)
+        guard live != isLive || lastCall != isLastCall else { return }
         isLive = live
+        isLastCall = lastCall
         NotchSupport.meetingLive = live
+        NotchSupport.meetingLastCall = lastCall
         NotchService.shared.meetingLiveChanged()
     }
 }

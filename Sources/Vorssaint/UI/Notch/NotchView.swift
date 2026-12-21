@@ -192,7 +192,8 @@ struct NotchView: View {
                                         },
                                         columns: layout.columns, language: l10n.language,
                                         select: service.selectCompactActivity, combine: service.selectCompactCombination,
-                                        meetingLive: service.showsMeetingChip, openMeeting: service.openMeetingFromChip)
+                                        meetingLive: service.showsMeetingChip, meetingDot: NotchSupport.meetingLive,
+                                        openMeeting: service.openMeetingFromChip)
                         .padding(.horizontal, NotchActivityPickerLayout.horizontalInset)
                         .padding(.vertical, NotchActivityPickerLayout.verticalInset)
                 }
@@ -871,8 +872,10 @@ struct NotchActivityPicker: View {
     let language: AppLanguage
     let select: (NotchCompactActivity) -> Void
     let combine: (NotchActivityCombination) -> Void
-    /// A call is live: a Meeting chip leads the row and opens its page.
+    /// A call is live, or just ended: a Meeting chip leads the row and opens its page.
     var meetingLive = false
+    /// The live dot on that chip: off once the call has ended.
+    var meetingDot = true
     var openMeeting: () -> Void = {}
 
     var body: some View {
@@ -906,13 +909,13 @@ struct NotchActivityPicker: View {
             if meetingLive {
                 Button(action: openMeeting) {
                     NotchActivityChipLabel(symbol: NotchModule.meeting.symbol, title: NotchModule.meeting.title(language),
-                                           chosen: false, live: true)
+                                           chosen: false, live: meetingDot)
                         .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.12)))
                         .contentShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(NotchModule.meeting.title(language))
-                .accessibilityValue("Live")
+                .accessibilityValue(meetingDot ? "Live" : "Last call")
                 .accessibilityIdentifier("notch.activity.meeting")
             }
             ForEach(activities) { activity in

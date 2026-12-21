@@ -51,6 +51,7 @@ struct CallCoachStatus: Codable, Equatable {
 
     var isError: Bool { state == Self.stateError }
     var isIdle: Bool { state == Self.stateIdle }
+    var isEnded: Bool { state == Self.stateEnded }
 
     /// The error line the page shows: the message, then the hint.
     var problem: String {
@@ -345,6 +346,14 @@ enum CallCoachSupport {
         guard connection == .connected else { return false }
         return [CallCoachStatus.stateWaiting, CallCoachStatus.stateListening, CallCoachStatus.stateError]
             .contains(status.state)
+    }
+
+    /// The call just ended and the engine still holds its cards: for 15
+    /// minutes it says "Last call, ended 17:42", then goes idle and clears
+    /// them. The page stays one hover away meanwhile, but captures are no
+    /// longer kept out: the call is over.
+    static func showsLastCall(connection: CallCoachConnection, status: CallCoachStatus) -> Bool {
+        connection == .connected && status.isEnded
     }
 
     /// While the Meeting page is off, the client still asks the engine this
