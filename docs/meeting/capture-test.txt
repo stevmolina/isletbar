@@ -1,0 +1,6 @@
+engine off:
+id=180854 layer=25 sharing=1 onscreen=1 x=60 y=727 w=660 h=330 name=Meeting proof island
+id=180853 layer=24 sharing=1 onscreen=1 x=24 y=691 w=732 h=402 name=Backdrop
+meeting live:
+id=180854 layer=25 sharing=0 onscreen=1 x=60 y=727 w=660 h=330 name=Meeting proof island
+id=180853 layer=24 sharing=1 onscreen=1 x=24 y=691 w=732 h=402 name=Backdrop

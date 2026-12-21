@@ -52,7 +52,13 @@ final class NotchPrompter: ObservableObject {
     }
 
     /// Set when the reading ran out of text rather than being paused by hand.
-    private var pausedAtEnd = false
+    private(set) var pausedAtEnd = false
+
+    /// The script grew after the reading ran out: a new coach line arrived,
+    /// so the reading carries on into it. Called once the new text is laid out.
+    private func textGrew() {
+        if followsMeeting && pausedAtEnd { play() }
+    }
 
     func paste() {
         guard !followsMeeting else { return }
@@ -86,7 +92,18 @@ final class NotchPrompter: ObservableObject {
 
     func adjustSpeed(_ delta: Int) { speed = min(72, max(8, speed + delta)) }
 
-    func advance(limit: CGFloat) {
+    /// How far the script scrolls: its laid-out height less the reading line.
+    /// The view keeps it current, so a coach line that lengthens the script
+    /// mid-reading extends the scroll at once.
+    private(set) var limit: CGFloat = 0
+
+    func setLimit(_ value: CGFloat) {
+        let grew = value > limit
+        limit = value
+        if grew { textGrew() }
+    }
+
+    func advance() {
         guard playing, limit > 0 else { return }
         let now = ProcessInfo.processInfo.systemUptime
         position = min(limit, position + CGFloat(now - lastTick) * CGFloat(speed))
@@ -128,12 +145,16 @@ struct NotchPrompterView: View {
                         .multilineTextAlignment(.center)
                         .frame(width: proxy.size.width)
                         .fixedSize(horizontal: false, vertical: true)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                            textHeight = height
+                            player.setLimit(max(0, height - 30))
+                        }
                         .offset(y: lead - min(limit, player.position))
-                        .task(id: player.playing ? textHeight : 0) {
-                            guard player.playing, limit > 0 else { return }
+                        // Waits for the script's layout: advancing reads the
+                        // player's current limit, which is zero until then.
+                        .task(id: player.playing) {
                             while player.playing && !Task.isCancelled {
-                                player.advance(limit: limit)
+                                player.advance()
                                 try? await Task.sleep(for: .milliseconds(16))
                             }
                         }
