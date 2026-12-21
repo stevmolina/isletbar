@@ -74,6 +74,61 @@ struct CallCoachBrief: Codable, Equatable {
     }
 }
 
+/// One important point of the call so far, a few words in the call's
+/// language: what was decided, asked, left open, a risk, what we owe, or a
+/// number someone gave. The engine keeps at most six and sends the whole
+/// list each time it changes.
+struct CallCoachPoint: Codable, Equatable {
+    /// decided, asked, open, risk, owe or number. Kept as text so a kind the
+    /// engine adds later still shows, with a neutral tag.
+    var kind: String
+    var text: String
+
+    static let decided = "decided"
+    static let asked = "asked"
+    static let open = "open"
+    static let risk = "risk"
+    static let owe = "owe"
+    static let number = "number"
+    static let knownKinds = [decided, asked, open, risk, owe, number]
+
+    /// The most points the page shows; the engine sends no more than this.
+    static let shownLimit = 6
+
+    init(kind: String, text: String) {
+        self.kind = kind
+        self.text = text
+    }
+
+    /// A point with no kind still shows; one with no text is dropped by the
+    /// meeting, not by the decoder, so one bad point never loses the list.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        kind = (try? container.decodeIfPresent(String.self, forKey: .kind)) ?? ""
+        text = (try? container.decodeIfPresent(String.self, forKey: .text)) ?? ""
+    }
+
+    /// The tiny tag the page shows before the point.
+    var tag: String { Self.tag(for: kind) }
+
+    static func tag(for kind: String) -> String {
+        switch kind.lowercased() {
+        case decided: return "DECIDED"
+        case asked: return "ASKED"
+        case open: return "OPEN"
+        case risk: return "RISK"
+        case owe: return "WE OWE"
+        case number: return "NUMBER"
+        default:
+            let trimmed = kind.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            return trimmed.isEmpty ? "NOTE" : String(trimmed.prefix(8))
+        }
+    }
+
+    /// Whether this build knows the kind; an unknown one gets a neutral tag.
+    var isKnownKind: Bool { Self.knownKinds.contains(kind.lowercased()) }
+}
+
 struct CallCoachSnapshot: Codable, Equatable {
     var now: CallCoachNow?
     var status: CallCoachStatus
@@ -82,6 +137,22 @@ struct CallCoachSnapshot: Codable, Equatable {
     /// The call these cards belong to. The always-on engine runs many calls,
     /// and card ids restart at c_1 for each. Older engines send none.
     var session: String? = nil
+    /// The call's important points so far. Older engines send none.
+    var points: [CallCoachPoint]? = nil
+}
+
+extension CallCoachSnapshot {
+    /// Points the island cannot read never cost it the cards: the snapshot
+    /// still decodes, with no points.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        now = try container.decodeIfPresent(CallCoachNow.self, forKey: .now)
+        status = try container.decode(CallCoachStatus.self, forKey: .status)
+        cards = try container.decode([CallCoachCard].self, forKey: .cards)
+        brief = try container.decodeIfPresent(CallCoachBrief.self, forKey: .brief)
+        session = try container.decodeIfPresent(String.self, forKey: .session)
+        points = try? container.decodeIfPresent([CallCoachPoint].self, forKey: .points)
+    }
 }
 
 enum CallCoachEvent: Equatable {
@@ -89,6 +160,8 @@ enum CallCoachEvent: Equatable {
     case now(CallCoachNow)
     case status(CallCoachStatus)
     case brief(CallCoachBrief)
+    /// The whole list of points, which replaces the one the island holds.
+    case points([CallCoachPoint])
 }
 
 /// Reads a server-sent event stream one line at a time. Comments (the
@@ -126,6 +199,7 @@ struct CallCoachEventParser {
         case "now": return (try? decoder.decode(CallCoachNow.self, from: json)).map(CallCoachEvent.now)
         case "status": return (try? decoder.decode(CallCoachStatus.self, from: json)).map(CallCoachEvent.status)
         case "brief": return (try? decoder.decode(CallCoachBrief.self, from: json)).map(CallCoachEvent.brief)
+        case "points": return (try? decoder.decode([CallCoachPoint].self, from: json)).map(CallCoachEvent.points)
         default: return nil
         }
     }
@@ -153,6 +227,8 @@ struct CallCoachMeeting: Equatable {
     var brief: CallCoachBrief?
     /// The engine's call the cards belong to, from the last snapshot.
     var session: String?
+    /// The call's important points, as the engine last sent them.
+    var points: [CallCoachPoint] = []
 
     mutating func apply(_ event: CallCoachEvent) {
         switch event {
@@ -160,7 +236,14 @@ struct CallCoachMeeting: Equatable {
         case .now(let now): self.now = now
         case .status(let status): self.status = status
         case .brief(let brief): self.brief = brief
+        case .points(let points): self.points = Self.kept(points)
         }
+    }
+
+    /// Points with something to say, at most as many as the page shows.
+    private static func kept(_ points: [CallCoachPoint]) -> [CallCoachPoint] {
+        Array(points.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .prefix(CallCoachPoint.shownLimit))
     }
 
     /// A snapshot is the whole meeting so far. A new call (another session)
@@ -177,6 +260,8 @@ struct CallCoachMeeting: Equatable {
         now = snapshot.now
         status = snapshot.status
         brief = snapshot.brief
+        // The snapshot holds the whole list; a new session starts with none.
+        points = Self.kept(snapshot.points ?? [])
     }
 
     private mutating func append(_ card: CallCoachCard) {
