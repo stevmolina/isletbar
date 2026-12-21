@@ -242,6 +242,7 @@ struct NotchView: View {
             case .calendar: NotchCapsuleCalendarStrip(service: service, size: size)
             case .music: NotchCapsuleMusicStrip(service: service, size: size, interactive: true)
             case .keepAwake: NotchCapsuleKeepAwakeStrip(service: service, size: size)
+            case .pokebot: NotchCapsulePokebotStrip(service: service, size: size)
             }
         } else {
             // Handed down, the wings stay as they were drawn while a strip
@@ -258,6 +259,7 @@ struct NotchView: View {
             case .calendar: NotchCalendarStrip(service: service, displayGeometry: geometry)
             case .music: NotchMusicStrip(service: service, displayGeometry: geometry, interactive: true)
             case .keepAwake: NotchKeepAwakeStrip(service: service, displayGeometry: geometry)
+            case .pokebot: NotchPokebotStrip(service: service, displayGeometry: geometry)
             }
         }
     }
@@ -592,6 +594,7 @@ struct NotchView: View {
             case .recorder: NotchSectionRegistry.shared.page(for: .recorder, size: pageSize)
             case .prompter: NotchPrompterView(player: service.prompter)
             case .meeting: NotchMeetingView(size: pageSize)
+            case .pokebot: NotchPokebotView(size: pageSize)
             case .tasks: NotchSectionRegistry.shared.page(for: .tasks, size: pageSize)
                 ?? AnyView(NotchTasksView(size: pageSize))
             }
@@ -833,6 +836,7 @@ extension NotchModule: PanelOrderItem {
         case .recorder: return RecorderSection().title(language)
         case .prompter: return "Prompter"
         case .meeting: return "Meeting"
+        case .pokebot: return "Pokebot"
         case .tasks: return NotchSectionRegistry.shared.section(for: .tasks)?.title(language)
             ?? FeatureStrings.notchTasks(language).title
         }

@@ -7,7 +7,7 @@ import Foundation
 import CoreGraphics
 
 enum NotchModule: String, CaseIterable, Identifiable {
-    case controls, mixer, music, clipboard, captures, files, system, tools, calendar, notifications, timer, camera, downloads, scratchpad, agents, watch, tasks, prompter, recorder, meeting
+    case controls, mixer, music, clipboard, captures, files, system, tools, calendar, notifications, timer, camera, downloads, scratchpad, agents, watch, tasks, prompter, recorder, meeting, pokebot
     var id: String { rawValue }
 
     var symbol: String {
@@ -34,6 +34,7 @@ enum NotchModule: String, CaseIterable, Identifiable {
         case .recorder: return "record.circle"
         case .prompter: return "text.aligncenter"
         case .meeting: return "person.wave.2"
+        case .pokebot: return "bubble.left.and.text.bubble.right"
         case .tasks: return "checklist"
         }
     }
@@ -60,13 +61,14 @@ enum NotchModule: String, CaseIterable, Identifiable {
         case .prompter: return "l"
         case .recorder: return "e"
         case .meeting: return "j"
+        case .pokebot: return "y"
         case .tasks: return "k"
         }
     }
 
     func isAvailable(in defaults: UserDefaults = .standard) -> Bool {
         switch self {
-        case .controls, .music, .prompter, .meeting: return true
+        case .controls, .music, .prompter, .meeting, .pokebot: return true
         case .recorder: return NotchSectionRegistry.shared.isEnabled(.recorder, defaults: defaults)
             ?? AppFeature.screenRecorder.isAvailable(in: defaults)
         case .timer: return AppFeature.notchTimer.isAvailable(in: defaults)
@@ -851,7 +853,7 @@ enum NotchMusicStripLayout {
 }
 
 enum NotchCompactActivity: String, Identifiable {
-    case timer, watch, tasks, downloads, agents, calendar, music, keepAwake
+    case timer, watch, tasks, downloads, agents, calendar, music, keepAwake, pokebot
 
     var id: String { rawValue }
 
@@ -865,6 +867,7 @@ enum NotchCompactActivity: String, Identifiable {
         case .calendar: return FeatureStrings.notchCalendar(language).title
         case .music: return FeatureStrings.notch(language).music
         case .keepAwake: return Strings.localized(language).keepAwakeTitle
+        case .pokebot: return "Pokebot"
         }
     }
 
@@ -879,6 +882,7 @@ enum NotchCompactActivity: String, Identifiable {
         case .calendar: return .calendar
         case .music: return .music
         case .keepAwake: return .controls
+        case .pokebot: return .pokebot
         }
     }
 
@@ -1230,6 +1234,13 @@ enum NotchCapsuleLayout {
         let right = thumbnail ? NotchWatchSupport.thumbnailWidth
             : reading.isEmpty ? spinnerWidth : width(reading, font: levelFont)
         return surface(content: symbolWidth + spacing + right, maximum: Maximum.activity, geometry: geometry)
+    }
+
+    /// Pokebot: its avatar and name, then the tinted status pill.
+    static func pokebotSurface(badge: String, geometry: NotchGeometry) -> CGSize {
+        let name = width("Pokebot", font: NSFont.systemFont(ofSize: 13, weight: .semibold))
+        let pill = width(badge, font: NSFont.systemFont(ofSize: 11, weight: .semibold)) + 14 + 15
+        return surface(content: 20 + spacing + name + 8 + pill, maximum: Maximum.activity, geometry: geometry)
     }
 
     /// Open tasks: their mark, then how many are overdue or due today.
@@ -1839,7 +1850,8 @@ enum NotchSupport {
     /// Keep Awake comes last: a session can run all day, even more than
     /// music plays, and it only says that the Mac stays awake. A watch
     /// follows the timer: the person started both and is waiting on them.
-    static func compactActivities(timer: Bool, watch: Bool = false, tasks: Bool = false, downloads: Bool, agents: Bool,
+    static func compactActivities(timer: Bool, watch: Bool = false, tasks: Bool = false, downloads: Bool,
+                                  pokebot: Bool = false, agents: Bool,
                                   calendar: Bool, music: Bool, keepAwake: Bool = false) -> [NotchCompactActivity] {
         let candidates: [(Bool, NotchCompactActivity)] = [
             // Tasks wait behind every live activity: music and agents keep
@@ -1847,7 +1859,7 @@ enum NotchSupport {
             // The literal stays the full set; the registry owns the order, so
             // a registered section slots its activity by priority instead of
             // this list's position.
-            (timer, .timer), (watch, .watch), (downloads, .downloads), (agents, .agents),
+            (timer, .timer), (watch, .watch), (downloads, .downloads), (pokebot, .pokebot), (agents, .agents),
             (calendar, .calendar), (music, .music), (tasks, .tasks), (keepAwake, .keepAwake)
         ]
         return NotchSectionRegistry.shared.orderedActivities(candidates.compactMap { $0.0 ? $0.1 : nil })
@@ -1914,6 +1926,7 @@ enum NotchSupport {
                 && ($0 != .watch || defaults.bool(forKey: DefaultsKey.notchWatchEnabled))
                 && ($0 != .tasks || defaults.bool(forKey: DefaultsKey.notchTasksEnabled))
                 && ($0 != .meeting || defaults.bool(forKey: DefaultsKey.notchMeetingEnabled))
+                && ($0 != .pokebot || defaults.bool(forKey: DefaultsKey.notchPokebotEnabled))
         }
     }
 
@@ -2856,7 +2869,7 @@ struct NotchGeometry: Equatable {
                 // Only the cards a person chose; a short set leaves a short island.
                 contentHeight = min(budget, agentsHeight.map { $0 > 0 ? $0 : NotchLayout.emptyHeight } ?? budget)
             // Lists and previews fill the chosen content budget.
-            case .mixer, .calendar, .clipboard, .captures, .files, .notifications, .downloads, .camera, .scratchpad, .watch, .tasks, .prompter, .recorder, .meeting:
+            case .mixer, .calendar, .clipboard, .captures, .files, .notifications, .downloads, .camera, .scratchpad, .watch, .tasks, .prompter, .recorder, .meeting, .pokebot:
                 contentHeight = budget
             }
         }
