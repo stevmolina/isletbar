@@ -13,6 +13,7 @@
 #      slot (~/.agents/scripts/mac-heavy-build.sh ./build.sh --install), wait until the old
 #      process is gone, open the new app in the background (open -g), and check it runs.
 #   5. Fail loudly when two island apps run (Isletbar plus an old Vorssaint copy).
+# Every run also reopens Isletbar (open -g) when it is not running.
 # Log and state: ~/.local/state/isletbar-autoinstall/. It runs from a copy of itself there, so
 # the fast-forward can rewrite this file safely.
 set -euo pipefail
@@ -40,6 +41,13 @@ status() { printf '{"at":"%s","result":"%s","detail":"%s"}\n' "$(date -u +%FT%TZ
 # One run at a time.
 exec 9>"$STATE/lock"
 /usr/bin/lockf -s -t 0 9 || exit 0
+
+# Isletbar must always run: on 2026-12-21 it quit mid-call and nothing noticed. Reopen it
+# in the background (only when no build of ours is replacing it, which holds the lock).
+if ! pgrep -f "$APP/Contents/MacOS/Isletbar" >/dev/null && [[ -d "$APP" ]]; then
+  say "FAIL: Isletbar was not running. Reopening it."
+  open -g "$APP" || say "FAIL: could not open $APP"
+fi
 
 cd "$REPO"
 branch="$(git symbolic-ref --short -q HEAD || echo detached)"
