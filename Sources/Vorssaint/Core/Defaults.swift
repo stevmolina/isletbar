@@ -1620,7 +1620,7 @@ enum Defaults {
         DefaultsKey.notchWatchEnabled: true,
         DefaultsKey.notchWatchSound: true,
         DefaultsKey.notchWatchCondition: NotchWatchCondition.changes.rawValue,
-        DefaultsKey.notchMeetingEnabled: false,
+        DefaultsKey.notchMeetingEnabled: true,
         DefaultsKey.notchMeetingStreamURL: CallCoachSupport.defaultStreamAddress,
         DefaultsKey.notchMeetingHidesFromCaptures: true,
         DefaultsKey.notchPrompterFollowsMeeting: false,
