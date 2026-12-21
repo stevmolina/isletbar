@@ -7,8 +7,8 @@ import Foundation
 enum AppInfo {
     static let name = "Isletbar"
     static let copyright = "© 2026 Vorssaint and Isletbar contributors"
-    static let websiteURL = URL(string: "https://github.com/stevmolina/notch-tasks")!
-    static let repositoryURL = URL(string: "https://github.com/stevmolina/notch-tasks")!
+    static let websiteURL = URL(string: "https://github.com/stevmolina/isletbar")!
+    static let repositoryURL = URL(string: "https://github.com/stevmolina/isletbar")!
     static let coffeeURL = URL(string: "https://buymeacoffee.com/vorssaint")!
     static let discordURL = URL(string: "https://discord.gg/M6BwWH4BJp")!
     static let socialURL = URL(string: "https://x.com/vorssaint")!
