@@ -37,9 +37,10 @@ struct CallCoachStatus: Codable, Equatable {
     static let waiting = CallCoachStatus(state: "waiting", message: "")
 }
 
-/// Who is on the call, the goal and the open items. The engine does not send
-/// one yet; the page reads it when a snapshot carries a `brief` object and
-/// otherwise shows its empty state.
+/// Who is on the call, the goal and the open items, from the context pack the
+/// engine was started with. It comes in the snapshot and as a `brief` stream
+/// event; an engine with no pack for the call sends none, and the page shows
+/// its empty state.
 struct CallCoachBrief: Codable, Equatable {
     var title: String?
     var people: [String]?
@@ -62,6 +63,7 @@ enum CallCoachEvent: Equatable {
     case card(CallCoachCard)
     case now(CallCoachNow)
     case status(CallCoachStatus)
+    case brief(CallCoachBrief)
 }
 
 /// Reads a server-sent event stream one line at a time. Comments (the
@@ -98,6 +100,7 @@ struct CallCoachEventParser {
         case "card": return (try? decoder.decode(CallCoachCard.self, from: json)).map(CallCoachEvent.card)
         case "now": return (try? decoder.decode(CallCoachNow.self, from: json)).map(CallCoachEvent.now)
         case "status": return (try? decoder.decode(CallCoachStatus.self, from: json)).map(CallCoachEvent.status)
+        case "brief": return (try? decoder.decode(CallCoachBrief.self, from: json)).map(CallCoachEvent.brief)
         default: return nil
         }
     }
@@ -129,6 +132,7 @@ struct CallCoachMeeting: Equatable {
         case .card(let card): append(card)
         case .now(let now): self.now = now
         case .status(let status): self.status = status
+        case .brief(let brief): self.brief = brief
         }
     }
 

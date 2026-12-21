@@ -38,6 +38,14 @@ const SCRIPT = [
   [270, { type: "card", data: { kind: "answer", say: "Thanks, Dana. You'll have the written scope on Wednesday, and we'll pick up the returns rule from your policy.", note: "Close on the two next steps.", source: null, replaces: null } }],
 ];
 
+// The brief the engine builds from its context pack, also invented.
+const BRIEF = {
+  title: "Northwind Bakery: stock export, phase 2",
+  people: ["Dana Reyes (Northwind)", "Marco Lin (Northwind)", "Steven"],
+  goal: "Agree the scope for the second warehouse and confirm the returns rule.",
+  open: ["Second warehouse export: date and scope", "Returns policy after ninety days", "Eastside bakery site: in or out", "Price: send in writing only"],
+};
+
 let cards = [];
 let now = null;
 let status = { state: "waiting", message: "Waiting for the transcript" };
@@ -81,7 +89,7 @@ createServer((req, res) => {
   const path = (req.url ?? "/").split("?")[0];
   if (path === "/cards") {
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-    return void res.end(JSON.stringify({ now, status, cards }));
+    return void res.end(JSON.stringify({ now, status, cards, brief: BRIEF }));
   }
   if (path !== "/cards/stream") return void res.writeHead(404).end();
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
@@ -91,6 +99,7 @@ createServer((req, res) => {
   };
   const seen = cards.findIndex((card) => card.id === req.headers["last-event-id"]);
   send({ type: "status", data: status });
+  send({ type: "brief", data: BRIEF });
   for (const card of cards.slice(seen + 1)) send({ type: "card", data: card });
   if (now) send({ type: "now", data: now });
   listeners.add(send);

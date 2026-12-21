@@ -18,6 +18,8 @@ struct NotchMeetingView: View {
             statusRow
             if let current = meeting.current {
                 currentCard(current)
+            } else if let brief = meeting.brief, !brief.isEmpty, client.connection == .connected {
+                briefHero(brief)
             } else {
                 waiting
             }
@@ -114,6 +116,43 @@ struct NotchMeetingView: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// Before the first card the brief is what Steven needs, so it takes the
+    /// place of the waiting message; the status message stays, small.
+    private func briefHero(_ brief: CallCoachBrief) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let title = brief.title, !title.isEmpty {
+                Text(verbatim: title).font(.system(size: 18, weight: .semibold)).lineLimit(2)
+                    .help(title)
+            }
+            // One line each: the engine's people can be whole sentences.
+            let people = brief.people ?? []
+            ForEach(Array(people.prefix(3).enumerated()), id: \.offset) { index, person in
+                Label(person, systemImage: "person").font(.system(size: 13)).lineLimit(1)
+                    .opacity(index == 0 ? 1 : 0.85).help(person)
+            }
+            if people.count > 3 {
+                Text(verbatim: "+\(people.count - 3) more").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                    .help(people.dropFirst(3).joined(separator: "\n"))
+            }
+            if let goal = brief.goal, !goal.isEmpty {
+                Label(goal, systemImage: "target")
+                    .font(.system(size: 13)).lineLimit(3).help(goal)
+            }
+            let open = brief.open ?? []
+            ForEach(Array(open.prefix(4).enumerated()), id: \.offset) { _, item in
+                Text(verbatim: "• " + item).font(.system(size: 12)).foregroundStyle(.white.opacity(0.8))
+                    .lineLimit(1).help(item)
+            }
+            if open.count > 4 {
+                Text(verbatim: "+\(open.count - 4) more").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                    .help(open.dropFirst(4).joined(separator: "\n"))
+            }
+            Spacer(minLength: 0)
+            Text(waitingMessage).font(.system(size: 10)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
     private var waitingMessage: String {
         switch client.connection {
         case .off: return "Turn on the Meeting page in Notch settings."
@@ -162,19 +201,21 @@ struct NotchMeetingView: View {
             Text("Brief").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
             if let brief = meeting.brief, !brief.isEmpty {
                 if let title = brief.title, !title.isEmpty {
-                    Text(verbatim: title).font(.system(size: 12, weight: .semibold)).lineLimit(2)
+                    Text(verbatim: title).font(.system(size: 12, weight: .semibold)).lineLimit(2).help(title)
                 }
                 if let people = brief.people, !people.isEmpty {
-                    Label(people.joined(separator: ", "), systemImage: "person.2").font(.system(size: 11)).lineLimit(2)
+                    Label(people.joined(separator: " · "), systemImage: "person.2").font(.system(size: 11)).lineLimit(2)
+                        .help(people.joined(separator: " · "))
                 }
                 if let goal = brief.goal, !goal.isEmpty {
-                    Label(goal, systemImage: "target").font(.system(size: 11)).lineLimit(2)
+                    Label(goal, systemImage: "target").font(.system(size: 11)).lineLimit(2).help(goal)
                 }
                 ForEach(Array((brief.open ?? []).prefix(3).enumerated()), id: \.offset) { _, item in
                     Text(verbatim: "• " + item).font(.system(size: 11)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                        .help(item)
                 }
             } else {
-                Text("The coach sends no brief for this call yet.")
+                Text("No pack for this call, so no brief.")
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
                     .fixedSize(horizontal: false, vertical: true)
             }
