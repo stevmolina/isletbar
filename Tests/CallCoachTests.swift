@@ -43,6 +43,38 @@ enum CallCoachTests {
                      "CRLF line ends still dispatch")
         suite.expect(events("event: card\ndata: {broken\n\n").isEmpty, "a broken card is dropped, not fatal")
 
+        let briefWire = events("""
+        event: brief
+        data: {"title":"Northwind call","people":["Dana","Steven"],"goal":"Agree the scope","open":["Dates","Price"]}
+
+        event: brief
+        data: {"title":"x","people":"not a list"}
+
+        event: brief
+        data: {broken
+
+        event: status
+        data: {"state":"listening","message":""}
+
+        """)
+        suite.expect(briefWire.count == 2, "a brief event is read, and a broken or mistyped brief is skipped")
+        var briefMeeting = CallCoachMeeting()
+        if case .brief(let brief)? = briefWire.first {
+            briefMeeting.apply(.brief(brief))
+            suite.expect(briefMeeting.brief?.people == ["Dana", "Steven"] && briefMeeting.brief?.open?.count == 2,
+                         "a brief event sets the meeting's brief before any card")
+        } else { suite.expect(false, "the first event is the brief") }
+        briefMeeting.apply(.card(card("c_1", "answer")))
+        suite.expect(briefMeeting.brief?.title == "Northwind call", "cards keep the brief")
+        briefMeeting.apply(.status(CallCoachStatus(state: "listening", message: "")))
+        suite.expect(briefMeeting.brief != nil, "a status event keeps the brief")
+        suite.expect(events("event: brief\ndata: {}\n\n").count == 1 && CallCoachBrief().isEmpty,
+                     "an empty brief reads as empty, so the page keeps its waiting view")
+        var noBrief = CallCoachMeeting()
+        noBrief.apply(.status(CallCoachStatus(state: "listening", message: "")))
+        noBrief.apply(.card(card("c_1", "answer")))
+        suite.expect(noBrief.brief == nil && noBrief.current?.id == "c_1", "an engine that sends no brief still works")
+
         var meeting = CallCoachMeeting()
         meeting.apply(.card(card("c_1", "answer", say: "first")))
         meeting.apply(.card(card("c_2", "next-step", say: "send the SOW")))
