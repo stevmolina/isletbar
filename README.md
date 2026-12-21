@@ -17,6 +17,16 @@ The first command builds [tokscale 4.23.0](https://github.com/stevmolina/tokscal
 
 The bundle ID is `com.stevmolina.isletbar`. The app uses separate preferences and permissions. A clean build signs ad hoc. For installation, `./build.sh --install` sets up an Isletbar local certificate. A privileged fan helper requires matching certificate signatures. Only set ISLETBAR_SIGN_ID to your own Developer ID. Automatic installation of updates is disabled. Build updates from [this fork](https://github.com/stevmolina/isletbar).
 
+### Merged means installed
+
+On Steven's Mac a launchd job keeps `/Applications/Isletbar.app` on `origin/main`:
+`scripts/auto-install-setup.sh` loads it (`--remove` takes it away). Every 5 minutes
+`scripts/auto-install.sh` builds and installs a new `main` through the shared heavy-build slot,
+waits until the old app is gone, and opens the new one in the background. It skips a run when
+the main checkout is not a clean `main`, and while a call-coach call is live. It says FAIL in its
+log when a build fails or when an old island app (Vorssaint) runs too. Log:
+`~/.local/state/isletbar-autoinstall/auto-install.log`.
+
 ## Provider access
 
 Off by default. **AI → Sample** shows invented data offline. To use real accounts, sign in through the provider apps, enable **Provider access**, then select **Refresh**. Turn it off in the same panel or in agent settings. This also controls automatic Claude and Codex account checks in the island. Requests in flight may finish. Local log tracking and alerts remain independent. Downloading updated agent prices is a separate opt-in.
