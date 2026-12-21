@@ -55,7 +55,7 @@ struct CallCoachStatus: Codable, Equatable {
     /// The error line the page shows: the message, then the hint.
     var problem: String {
         [message, hint ?? ""].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }.joined(separator: " ")
+            .filter { !$0.isEmpty }.joined(separator: ". ")
     }
 }
 

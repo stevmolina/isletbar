@@ -135,7 +135,7 @@ enum CallCoachTests {
         let withHint = events("event: status\ndata: {\"state\":\"error\",\"message\":\"Claude limit reached, resets 15:20\",\"hint\":\"Run: coach doctor\"}\n\n")
         if case .status(let status)? = withHint.first {
             suite.expect(status.isError && status.hint == "Run: coach doctor"
-                         && status.problem == "Claude limit reached, resets 15:20 Run: coach doctor",
+                         && status.problem == "Claude limit reached, resets 15:20. Run: coach doctor",
                          "an error status carries its hint into the problem line")
         } else { suite.expect(false, "an error status with a hint decodes") }
         let oldStatus = try? JSONDecoder().decode(CallCoachStatus.self, from: Data(#"{"state":"idle","message":""}"#.utf8))
