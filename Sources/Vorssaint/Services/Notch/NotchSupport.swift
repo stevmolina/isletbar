@@ -1948,6 +1948,13 @@ enum NotchSupport {
     /// Set by the call-coach client while a meeting stream is live.
     static var meetingLive = false
 
+    /// Set by the call-coach client while the engine shows the call that just
+    /// ended. Hover and the Meeting chip still lead to the page.
+    static var meetingLastCall = false
+
+    /// The Meeting page has something to show: a live call, or the last one.
+    static var meetingShown: Bool { meetingLive || meetingLastCall }
+
     /// While a meeting is live the island stays out of screenshots, recordings
     /// and screen shares whatever the general choice, unless the Meeting page's
     /// own switch lets it show.

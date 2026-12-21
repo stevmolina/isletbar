@@ -101,7 +101,10 @@ struct NotchMeetingPage: View {
         case .connecting: return "Connecting to the coach"
         case .connected:
             switch meeting.status.state {
-            case CallCoachStatus.stateEnded: return "Call ended"
+            case CallCoachStatus.stateEnded:
+                // The engine names it: "Last call, ended 17:42".
+                let message = meeting.status.message.trimmingCharacters(in: .whitespacesAndNewlines)
+                return message.hasPrefix("Last call") ? message : "Call ended"
             case CallCoachStatus.stateIdle: return "Standing by"
             case CallCoachStatus.stateError: return "Coach problem"
             default: return "Live"
@@ -176,6 +179,8 @@ struct NotchMeetingPage: View {
         case .connecting, .reconnecting: return "Reaching the call coach…"
         case .connected where meeting.status.isIdle:
             return meeting.status.message.isEmpty ? "Coach on, waiting for a call" : meeting.status.message
+        case .connected where meeting.status.isEnded:
+            return "The call ended with no lines from the coach."
         case .connected where meeting.status.isError:
             // The problem line above already carries the message.
             return "Lines show here again once the coach is back."

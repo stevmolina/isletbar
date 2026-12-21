@@ -657,7 +657,7 @@ final class NotchService: ObservableObject {
     /// While a call is live, the row of choices under the closed island
     /// leads with a Meeting chip that opens the Meeting page.
     var showsMeetingChip: Bool {
-        NotchSupport.meetingLive && modules.contains(.meeting)
+        NotchSupport.meetingShown && modules.contains(.meeting)
     }
 
     var compactActivityPickerLayout: NotchActivityPickerLayout {
@@ -1693,9 +1693,10 @@ final class NotchService: ObservableObject {
     }
 
     /// Where a hover opening lands: the Meeting page while a meeting stream is
-    /// live, otherwise wherever the island would reopen.
+    /// live or shows the call that just ended, otherwise wherever the island
+    /// would reopen.
     var hoverDestination: NotchModule? {
-        NotchSupport.meetingLive && modules.contains(.meeting) ? .meeting : nil
+        NotchSupport.meetingShown && modules.contains(.meeting) ? .meeting : nil
     }
 
     /// A Meeting setting changed where didChangeNotification cannot see it

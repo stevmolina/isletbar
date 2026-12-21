@@ -130,6 +130,17 @@ enum CallCoachTests {
                      "an engine in error during a call is still live")
         suite.expect(!CallCoachSupport.isLive(connection: .connected, status: CallCoachStatus(state: "idle", message: "")),
                      "an idle engine between calls is not live")
+        let lastCall = CallCoachStatus(state: "ended", message: "Last call, ended 17:42")
+        suite.expect(CallCoachSupport.showsLastCall(connection: .connected, status: lastCall),
+                     "a call that just ended still shows on the Meeting page")
+        suite.expect(!CallCoachSupport.showsLastCall(connection: .connected, status: listening), "a live call is not the last call")
+        suite.expect(!CallCoachSupport.showsLastCall(connection: .connected, status: CallCoachStatus(state: "idle", message: "")),
+                     "once the engine is idle the last call is gone")
+        suite.expect(!CallCoachSupport.showsLastCall(connection: .engineOff, status: lastCall), "nothing to show with the engine off")
+        var ended = CallCoachMeeting()
+        ended.apply(.card(card("c_1", "answer", say: "Te ahorra tiempo / Lo ves todo en un lugar")))
+        ended.apply(.status(lastCall))
+        suite.expect(ended.current?.id == "c_1" && ended.cards.count == 1, "the ended status keeps the last call's cards")
         suite.expect(!CallCoachSupport.isLive(connection: .connected, status: CallCoachStatus(state: "napping", message: "")),
                      "a state this build does not know is not live")
 
@@ -329,6 +340,18 @@ enum CallCoachTests {
         return meeting
     }
 
+    /// An invented one-minute test: Steven asks the coach for pitch lines, then
+    /// the recording ends and the engine keeps the call up as the last one.
+    private static func lastCallMeeting() -> CallCoachMeeting {
+        var meeting = CallCoachMeeting()
+        meeting.now = CallCoachNow(at: "0:20", text: "Steven asks for lines to sell the weekly report")
+        meeting.apply(.card(CallCoachCard(id: "c_1", at: "0:20", kind: "answer",
+                                          say: "Con el reporte semanal ves el inventario en una página / Ya no lo armás a mano / ¿Lo vemos con tus datos?",
+                                          note: "Pitch lines for the weekly report.", source: nil, replaces: nil)))
+        meeting.status = CallCoachStatus(state: "ended", message: "Last call, ended 17:42")
+        return meeting
+    }
+
     /// Draws the Meeting page and the chip row onto black, at 2x. With
     /// ISLETBAR_PROOF_DIR set, the pictures are saved there as PNG files.
     @MainActor private static func renderPages(_ suite: TestSuite) {
@@ -337,6 +360,7 @@ enum CallCoachTests {
             ("meeting-live-points-brief", northwind(points: true, brief: true, error: false)),
             ("meeting-live-points-no-pack", northwind(points: true, brief: false, error: false)),
             ("meeting-error", northwind(points: true, brief: true, error: true)),
+            ("meeting-last-call", lastCallMeeting()),
         ]
         let directory = ProcessInfo.processInfo.environment["ISLETBAR_PROOF_DIR"].map { URL(fileURLWithPath: $0) }
         if let directory { try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
@@ -354,7 +378,7 @@ enum CallCoachTests {
             try? data?.write(to: directory.appendingPathComponent(name + ".png"))
         }
         for (name, meeting) in cases {
-            render(name, NotchMeetingPage(size: size, meeting: meeting, connection: .connected, isLive: true,
+            render(name, NotchMeetingPage(size: size, meeting: meeting, connection: .connected, isLive: !meeting.status.isEnded,
                                           hidesFromCaptures: true, address: CallCoachSupport.defaultStreamAddress), size: size)
         }
         // The compact preset's Meeting page, the smallest it gets.
