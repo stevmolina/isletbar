@@ -1722,6 +1722,18 @@ final class NotchService: ObservableObject {
         let sharing: NSWindow.SharingType = NotchSupport.showsInCaptures() ? .readOnly : .none
         let panels: [NSWindow?] = [panel] + mirrors.values.map { $0.host.panel }
         for case let window? in panels where window.sharingType != sharing { window.sharingType = sharing }
+        // A panel that was shared once can stay in captures after being set
+        // to none again (macOS 27): from the second call of a day the island
+        // showed in screenshots. New windows always take the setting, so a
+        // call going live gets fresh island windows.
+        if NotchSupport.meetingLive, sharing == .none, windowHost != nil, !expanded {
+            closeMirrors()
+            windowHost?.close()
+            windowHost = nil
+            updateScreen()
+            syncMirrors()
+            refreshPresentation(animated: false)
+        }
         CaptureGuard.shared.managesOwnSharing = { [weak self] in self?.managesSharing(of: $0) == true }
         CaptureGuard.shared.apply(live: NotchSupport.meetingLive)
         // The row under the closed island gains or loses its Meeting chip.

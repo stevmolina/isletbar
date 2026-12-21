@@ -44,7 +44,10 @@ exec 9>"$STATE/lock"
 
 # Isletbar must always run: on 2026-12-21 it quit mid-call and nothing noticed. Reopen it
 # in the background (only when no build of ours is replacing it, which holds the lock).
-if ! pgrep -f "$APP/Contents/MacOS/Isletbar" >/dev/null && [[ -d "$APP" ]]; then
+# Any island app counts, wherever it runs from: a build started from a
+# worktree is still an island, and opening the installed one beside it
+# would put two on screen.
+if ! pgrep -f '\.app/Contents/MacOS/(Isletbar|Vorssaint)' >/dev/null && [[ -d "$APP" ]]; then
   say "FAIL: Isletbar was not running. Reopening it."
   open -g "$APP" || say "FAIL: could not open $APP"
 fi
