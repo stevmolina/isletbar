@@ -6,7 +6,7 @@ import AppKit
 import SwiftUI
 import QuartzCore
 
-/// Runs the real media view and window compositor in an invisible, isolated
+/// Runs the real media view and window compositor in an isolated
 /// fixture. Cocoa actions stay within its controls; no system input is posted.
 enum NotchMediaPresentationProbe {
     private final class Model: ObservableObject {
@@ -210,6 +210,45 @@ enum NotchMediaPresentationProbe {
             failures.append("opening or editing another video trim changed the first panel's range")
         }
         return failures
+    }
+
+    /// Interactive developer preview for a disposable desktop without a camera.
+    /// Keep the real display frame so window placement and pointer coordinates agree.
+    static func previewAndExit(camera: CGSize) -> Never {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        guard let screen = NSScreen.main else { print("NOTCH PREVIEW FAILED: no display"); exit(1) }
+        let geometry = NotchGeometry(screen: screen.frame, safeAreaTop: camera.height,
+                                     cameraWidth: camera.width, layout: .spacious, menuBarHeight: camera.height)
+        let domain = "com.stevmolina.isletbar.tests.preview.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: domain)!
+        defaults.register(defaults: Defaults.registeredDefaults)
+        let model = Model(geometry: geometry, defaults: defaults)
+        let idle = geometry.restingSize(showsContent: false)
+        let host = NotchWindowHost(content: AnyView(Content(model: model)), geometry: geometry, size: idle)
+        let text = FeatureStrings.notch(L10n.shared.language)
+        func show(expanded: Bool) {
+            // Measurements may still arrive while closing. Only resize an open panel.
+            model.host = expanded ? host : nil
+            let size = expanded ? model.size : idle
+            let area = geometry.activationArea(in: size, hasHeader: expanded,
+                                               compactActivity: false, expandedHeader: expanded)
+            host.setActivationArea(area, title: expanded ? text.collapse : text.open,
+                                   willPress: {}, activate: { show(expanded: !expanded) })
+            host.present(size: size, geometry: geometry, animated: true,
+                         transitionContent: expanded ? .reveal : .dismiss)
+        }
+        show(expanded: false)
+        host.setMouseEventsIgnored(false)
+        host.panel.orderFrontRegardless()
+        // Close automatically even if the remote viewer disconnects.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
+            host.close()
+            defaults.removePersistentDomain(forName: domain)
+            exit(0)
+        }
+        app.run()
+        exit(1)
     }
 
     static func runAndExit() -> Never {

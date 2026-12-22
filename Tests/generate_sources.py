@@ -2543,7 +2543,7 @@ def main():
     write("NotchPresentationProbeArguments.swift", "import Foundation\n\nextension NotchPresentationProbeArgumentTests {\n"
           + "enum Probe {\n"
           + "".join(declaration(probe, prefix, scope="enum NotchPresentationProbe {")
-                    for prefix in ["    enum Mode:", "    static func isRequested("])
+                    for prefix in ["    enum Mode:", "    static func previewCamera(", "    static func isRequested("])
           + "}\n}\n")
 
     preview = "Sources/Vorssaint/Services/QuickTools/ScreenshotQuickPreviewController.swift"

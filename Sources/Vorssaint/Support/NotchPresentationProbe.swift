@@ -8,7 +8,7 @@ import QuartzCore
 
 /// Exercises the production window host without touching user preferences, files,
 /// clipboard, keyboard input or hardware controls. Tests keep the window
-/// invisible; the separate, explicitly requested notice preview is visible.
+/// invisible; explicit previews are visible.
 enum NotchPresentationProbe {
     /// Exercise the production backdrop, including its native glass rendering,
     /// without changing the app's preferences or making the test windows visible.
@@ -524,11 +524,20 @@ enum NotchPresentationProbe {
     /// Every flag `runAndExit` dispatches on, in the order it checks them.
     enum Mode: String, CaseIterable {
         case standard = "--notch-presentation-test"
+        case previewMediaNotch = "--preview-media-notch"
         case mediaLayout = "--media-layout"
         case missionControl = "--mission-control"
         case previewNotice = "--preview-notice"
         case profileOnly = "--profile-only"
         case quickAccessClicks = "--quick-access-clicks"
+    }
+
+    static func previewCamera(_ profile: String?) -> CGSize? {
+        switch profile {
+        case "small": return CGSize(width: 180, height: 32)
+        case "large": return CGSize(width: 210, height: 38)
+        default: return nil
+        }
     }
 
     /// Any mode selects the probe on its own, so none of them falls through
@@ -543,6 +552,12 @@ enum NotchPresentationProbe {
             guard let index = arguments.firstIndex(of: mode.rawValue) else { continue }
             switch mode {
             case .standard: continue
+            case .previewMediaNotch:
+                guard let camera = previewCamera(arguments.dropFirst(index + 1).first) else {
+                    print("Usage: --preview-media-notch small|large")
+                    exit(2)
+                }
+                NotchMediaPresentationProbe.previewAndExit(camera: camera)
             case .mediaLayout: NotchMediaPresentationProbe.runAndExit()
             case .missionControl: runMissionControlAndExit()
             case .previewNotice:
