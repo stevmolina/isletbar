@@ -259,8 +259,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
             #if VORSSAINT_DEVELOPMENT
             // `--open-notch <page>`: opens the island pinned on that page
             // without taking focus, for proof captures on a shared Mac.
+            // `--agents-tab <limits|usage|pace>` picks the AI page's view.
             if let flag = CommandLine.arguments.firstIndex(of: "--open-notch"),
                let module = CommandLine.arguments.dropFirst(flag + 1).first.flatMap(NotchModule.init(rawValue:)) {
+                if let flag = CommandLine.arguments.firstIndex(of: "--agents-tab"),
+                   let tab = CommandLine.arguments.dropFirst(flag + 1).first.flatMap(NotchAgentTab.init(rawValue:)) {
+                    NotchService.shared.showAgentsTab(tab)
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                     NotchService.shared.open(module, pinned: true, takeFocus: false)
                 }

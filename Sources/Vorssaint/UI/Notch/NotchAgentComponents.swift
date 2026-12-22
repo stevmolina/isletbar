@@ -44,6 +44,8 @@ struct NotchAgentCardHeader<Accessory: View>: View {
     var tint: Color = .secondary
     /// A card about one agent wears its mark instead of the symbol.
     var provider: AgentProvider? = nil
+    /// A provider with no local logs brings its own mark.
+    var logo: NSImage? = nil
     @ViewBuilder var accessory: Accessory
 
     var body: some View {
@@ -52,6 +54,9 @@ struct NotchAgentCardHeader<Accessory: View>: View {
                 // A mark is finer than a symbol and needs more room to read.
                 NotchAgentMark(provider: provider, size: 13, tint: tint)
                     .frame(width: 17, height: 17)
+            } else if let logo {
+                Image(nsImage: logo).renderingMode(.template).resizable().scaledToFit()
+                    .foregroundStyle(tint).frame(width: 13, height: 13).frame(width: 17, height: 17)
             } else {
                 Image(systemName: symbol)
                     .font(.system(size: 10, weight: .semibold))

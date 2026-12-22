@@ -31,6 +31,20 @@ enum NotchAgentCard: String, CaseIterable, Identifiable {
     var followsPeriod: Bool { self == .spend || self == .trend || self == .models || self == .projects }
 }
 
+/// The AI page's three views. A view with no cards to show has no tab.
+enum NotchAgentTab: String, CaseIterable, Identifiable {
+    case limits, usage, pace
+    var id: String { rawValue }
+
+    /// The view each card lives in.
+    init(_ card: NotchAgentCard) {
+        switch card {
+        case .limits, .live, .resets: self = .limits
+        case .spend, .trend, .models, .projects, .activity: self = .usage
+        }
+    }
+}
+
 /// What the closed island shows beside the camera while an agent works.
 enum NotchAgentReadout: String, CaseIterable, Identifiable {
     case elapsed, tokens, cost, limit
@@ -388,6 +402,49 @@ enum NotchAgentSupport {
         let age = now.timeIntervalSince(limits.observedAt)
         if account { return age >= accountStaleness }
         return provider == .claude && age >= AgentClaudeAppUsage.freshness
+    }
+
+    static let tabBarHeight: CGFloat = 24
+    static let modelsHeight: CGFloat = 106
+    static let forecastHeight: CGFloat = 160
+    static let adviceHeight: CGFloat = 62
+
+    static func tabs(_ tiles: [NotchAgentTile]) -> [NotchAgentTab] {
+        let shown = Set(tiles.map { NotchAgentTab($0.card) })
+        return NotchAgentTab.allCases.filter {
+            $0 == .pace ? tiles.contains { $0.card == .limits } : shown.contains($0)
+        }
+    }
+
+    /// The view on screen: the chosen one, or the first while that has no cards.
+    static func tab(_ chosen: NotchAgentTab, tiles: [NotchAgentTile]) -> NotchAgentTab {
+        let tabs = tabs(tiles)
+        return tabs.contains(chosen) ? chosen : tabs.first ?? .limits
+    }
+
+    /// A view's cards in rows. The models card is drawn apart, across the top
+    /// of Usage, and the trend follows it until the person orders the cards.
+    static func rows(_ tiles: [NotchAgentTile], tab: NotchAgentTab, ordered: Bool, width: CGFloat) -> [[NotchAgentTile]] {
+        guard tab != .pace else { return [] }
+        let mine = tiles.filter { NotchAgentTab($0.card) == tab && $0.card != .models }
+        guard tab == .usage, !ordered else { return rows(mine, width: width) }
+        return rows(mine.filter { $0.card == .trend } + mine.filter { $0.card != .trend }, width: width)
+    }
+
+    static func pageHeight(_ tiles: [NotchAgentTile], tab chosen: NotchAgentTab, ordered: Bool, width: CGFloat) -> CGFloat {
+        guard !tiles.isEmpty else { return 0 }
+        let tab = tab(chosen, tiles: tiles)
+        var parts = [tabBarHeight]
+        if tab == .pace { parts += [forecastHeight, adviceHeight] }
+        if tab == .usage, tiles.contains(where: { $0.card == .models }) { parts.append(modelsHeight) }
+        let cards = contentHeight(rows(tiles, tab: tab, ordered: ordered, width: width))
+        if cards > 0 { parts.append(cards) }
+        return parts.reduce(0, +) + spacing * CGFloat(parts.count - 1)
+    }
+
+    /// Whether the person arranged the cards in Settings.
+    static func ordersCards(in defaults: UserDefaults = .standard) -> Bool {
+        !(defaults.string(forKey: DefaultsKey.notchAgentsCardOrder) ?? "").isEmpty
     }
 
     static func contentHeight(_ rows: [[NotchAgentTile]]) -> CGFloat {

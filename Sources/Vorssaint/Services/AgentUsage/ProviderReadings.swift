@@ -13,6 +13,7 @@ final class ProviderReadings: ObservableObject {
     @Published private(set) var loadingReport = false
     private var limitsTask: Task<Void, Never>?
     private var reportTask: Task<Void, Never>?
+    private var readAt: [String: Date] = [:]
     private var limitsAsked = Date.distantPast
     private var reportAsked = Date.distantPast
 
@@ -58,12 +59,15 @@ final class ProviderReadings: ObservableObject {
         reportTask?.cancel(); reportTask = nil
         limitsAsked = .distantPast; reportAsked = .distantPast
         if loadingReport { loadingReport = false }
+        readAt = [:]
         if limits != nil { limits = nil }
         if report != nil { report = nil }
     }
 
     /// A failed check never blanks the last good reading.
     private func keep(_ result: ProviderSnapshot) {
-        if !result.cards.isEmpty || limits == nil { limits = result }
+        if !result.cards.isEmpty || limits == nil {
+            limits = result.filling(from: limits, readAt: &readAt, now: Date())
+        }
     }
 }

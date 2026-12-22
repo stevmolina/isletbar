@@ -26,6 +26,10 @@ enum TodoistTokenStore {
     }
 
     static func read(service: String = service) -> String? {
+        #if VORSSAINT_DEVELOPMENT
+        // A proof capture needs no tasks, and must not raise a Keychain prompt.
+        if CommandLine.arguments.contains("--open-notch") { return nil }
+        #endif
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
