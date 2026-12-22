@@ -5,6 +5,7 @@ on:
       - '.github/workflows/notch-preview.yml'
       - 'Sources/Vorssaint/Support/Notch*Probe.swift'
       - 'Tools/check-notch-proof.py'
+      - 'Tools/package-shiply.py'
   workflow_dispatch:
 
 permissions:
@@ -22,13 +23,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Build developer variant without installation
         id: build
         run: |
           test "$(uname -m)" = arm64
           sw_vers
           ISLETBAR_ADHOC_DEV=1 ./build.sh --dev
+      - name: Validate and archive clean developer app
+        env:
+          SOURCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 Tools/package-shiply.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: shiply-developer-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            ${{ runner.temp }}/shiply/IsletbarDeveloper.zip
+            ${{ runner.temp }}/shiply/SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
       - name: Selftest and geometry
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           ./build/IsletbarDeveloper --selftest
           ./build/IsletbarDeveloper --profile-only
