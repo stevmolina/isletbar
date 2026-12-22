@@ -247,9 +247,11 @@ enum NotchMediaPresentationProbe {
             Task { @MainActor in
                 var status: Int32 = 1
                 do {
-                    if #available(macOS 26, *) {
+                    if #available(macOS 14.4, *) {
                         try await record(host, model, idle, URL(fileURLWithPath: directory))
                         status = 0
+                    } else {
+                        print("PREVIEW FAILED: window recording requires macOS 14.4 or later")
                     }
                 } catch { print("PREVIEW FAILED: \(error)") }
                 host.close()
@@ -268,7 +270,7 @@ enum NotchMediaPresentationProbe {
     }
 
     // Capture only our own fixture window. Never fall back to a display capture.
-    @available(macOS 26, *)
+    @available(macOS 14.4, *)
     @MainActor private static func record(_ host: NotchWindowHost, _ model: Model,
                                           _ idle: CGSize, _ directory: URL) async throws {
         struct Failure: Error { let reason: String }
