@@ -17,8 +17,15 @@ concurrency:
 
 jobs:
   preview:
-    runs-on: macos-26
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: macos-26, mode: arm64 }
+          - { host: macos-15-intel, mode: cross }
+          - { host: macos-15-intel, mode: intel }
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -27,16 +34,35 @@ jobs:
       - name: Build developer variant without installation
         id: build
         run: |
-          test "$(uname -m)" = arm64
           sw_vers
-          ISLETBAR_ADHOC_DEV=1 ./build.sh --dev
+          export ISLETBAR_ADHOC_DEV=1
+          case "${{ matrix.mode }}" in
+            arm64)
+              test "$(uname -m)" = arm64
+              ./build.sh --dev ;;
+            cross)
+              # Keep the ARM target and checkout intact. Only the native jobs
+              # can execute the fan helper selftest for their own architecture.
+              test "$(uname -m)" = x86_64
+              mkdir -p build
+              sed -e 's|^cd "$(dirname "$0")"$|cd "$GITHUB_WORKSPACE"|' \
+                  -e '/^"build\/$FAN_HELPER_ID" --selftest$/d' build.sh > build/cross.zsh
+              zsh build/cross.zsh --dev ;;
+            intel)
+              test "$(uname -m)" = x86_64
+              # Disposable preview only. Never package this build.
+              sed -i '' 's/^TARGET="arm64-/TARGET="x86_64-/' build.sh
+              ./build.sh --dev ;;
+          esac
       - name: Validate and archive clean developer app
+        if: matrix.mode != 'intel'
         env:
           SOURCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python3 Tools/package-shiply.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: matrix.mode != 'intel'
         with:
-          name: shiply-developer-${{ github.event.pull_request.head.sha || github.sha }}
+          name: shiply-developer-${{ matrix.mode }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
             ${{ runner.temp }}/shiply/IsletbarDeveloper.zip
             ${{ runner.temp }}/shiply/SHA256SUMS
@@ -44,13 +70,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Selftest and geometry
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.mode != 'cross' && steps.build.outcome == 'success' }}
         run: |
           ./build/IsletbarDeveloper --selftest
           ./build/IsletbarDeveloper --profile-only
       - name: Exercise both preview windows
         id: proof
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.mode != 'cross' && steps.build.outcome == 'success' }}
         run: |
           command -v ffmpeg || brew install ffmpeg
           for size in small large; do
@@ -58,9 +84,9 @@ jobs:
           done
           python3 Tools/check-notch-proof.py "$RUNNER_TEMP"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: ${{ !cancelled() && steps.proof.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.mode != 'cross' && steps.proof.outcome == 'success' }}
         with:
-          name: notch-preview
+          name: notch-preview-${{ matrix.mode }}
           path: |
             ${{ runner.temp }}/small/*.png
             ${{ runner.temp }}/small/flow.mp4
@@ -69,8 +95,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Real AppKit media fixture
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.mode != 'cross' && steps.build.outcome == 'success' }}
         run: ./build/IsletbarDeveloper --media-layout
       - name: Notch tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.mode != 'cross' }}
         run: ./build.sh --test-suite=notch
