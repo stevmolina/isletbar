@@ -46,3 +46,19 @@ Use the remote viewer's capture controls if available, or macOS Shift-Command-5
 for the top center region and Shift-Command-3 for stills. Convert macOS MOV
 recordings with `ffmpeg -i flow.mov -an -pix_fmt yuv420p flow.mp4` if installed.
 Review the frames before sharing. Keep captures out of git.
+
+## GitHub-hosted check
+
+The Notch preview workflow runs on a standard arm64 macOS 26 runner when
+the preview probes, validator or workflow change in a PR. It skips local
+certificate creation with ISLETBAR_ADHOC_DEV=1. It never installs the app.
+The synthetic profile sizes use the runner's display, logged with Reduce Motion.
+
+ISLETBAR_PREVIEW_PROOF selects automated mode for the developer preview.
+The probe presses the panel button, selects Images using the segmented control,
+collapses, reopens and checks the selection, then closes. It samples only its
+own panel with ScreenCaptureKit. Frames are centered on gray and played back
+over ten seconds. The notch-preview artifact keeps six PNGs and flow.mp4 per
+size for seven days. The checks reject blank, unchanged and mis-sized results.
+Review the clip for clipping or jumps. Pointer hit testing and the separate
+native resize menu still need the interactive check above.

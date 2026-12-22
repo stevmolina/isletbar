@@ -1,0 +1,60 @@
+name: Notch preview
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/notch-preview.yml'
+      - 'Sources/Vorssaint/Support/Notch*Probe.swift'
+      - 'Tools/check-notch-proof.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build developer variant without installation
+        id: build
+        run: |
+          test "$(uname -m)" = arm64
+          sw_vers
+          ISLETBAR_ADHOC_DEV=1 ./build.sh --dev
+      - name: Selftest and geometry
+        run: |
+          ./build/IsletbarDeveloper --selftest
+          ./build/IsletbarDeveloper --profile-only
+      - name: Exercise both preview windows
+        id: proof
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          command -v ffmpeg || brew install ffmpeg
+          for size in small large; do
+            ISLETBAR_PREVIEW_PROOF="$RUNNER_TEMP/$size" ./build/IsletbarDeveloper --preview-media-notch "$size"
+          done
+          python3 Tools/check-notch-proof.py "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() && steps.proof.outcome == 'success' }}
+        with:
+          name: notch-preview
+          path: |
+            ${{ runner.temp }}/small/*.png
+            ${{ runner.temp }}/small/flow.mp4
+            ${{ runner.temp }}/large/*.png
+            ${{ runner.temp }}/large/flow.mp4
+          if-no-files-found: error
+          retention-days: 7
+      - name: Real AppKit media fixture
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: ./build/IsletbarDeveloper --media-layout
+      - name: Notch tests
+        if: ${{ !cancelled() }}
+        run: ./build.sh --test-suite=notch

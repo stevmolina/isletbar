@@ -5,6 +5,7 @@
 import AppKit
 import SwiftUI
 import QuartzCore
+import ScreenCaptureKit
 
 /// Runs the real media view and window compositor in an isolated
 /// fixture. Cocoa actions stay within its controls; no system input is posted.
@@ -241,14 +242,108 @@ enum NotchMediaPresentationProbe {
         show(expanded: false)
         host.setMouseEventsIgnored(false)
         host.panel.orderFrontRegardless()
+        if let directory = ProcessInfo.processInfo.environment["ISLETBAR_PREVIEW_PROOF"] {
+            host.setMouseEventsIgnored(true)
+            Task { @MainActor in
+                var status: Int32 = 1
+                do {
+                    if #available(macOS 26, *) {
+                        try await record(host, model, idle, URL(fileURLWithPath: directory))
+                        status = 0
+                    }
+                } catch { print("PREVIEW FAILED: \(error)") }
+                host.close()
+                defaults.removePersistentDomain(forName: domain)
+                exit(status)
+            }
+        }
         // Close automatically even if the remote viewer disconnects.
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
             host.close()
             defaults.removePersistentDomain(forName: domain)
-            exit(0)
+            exit(ProcessInfo.processInfo.environment["ISLETBAR_PREVIEW_PROOF"] == nil ? 0 : 1)
         }
         app.run()
         exit(1)
+    }
+
+    // Capture only our own fixture window. Never fall back to a display capture.
+    @available(macOS 26, *)
+    @MainActor private static func record(_ host: NotchWindowHost, _ model: Model,
+                                          _ idle: CGSize, _ directory: URL) async throws {
+        struct Failure: Error { let reason: String }
+        func activation(in view: NSView) -> NotchActivationButton? {
+            if let button = view as? NotchActivationButton { return button }
+            return view.subviews.lazy.compactMap { activation(in: $0) }.first
+        }
+        try await Task.sleep(nanoseconds: 800_000_000)
+        let content = try await SCShareableContent.currentProcess
+        guard let window = content.windows.first(where: { Int($0.windowID) == host.panel.windowNumber }),
+              let view = host.panel.contentView, let toggle = activation(in: view) else {
+            throw Failure(reason: "preview panel or activation button missing")
+        }
+        let filter = SCContentFilter(desktopIndependentWindow: window)
+        let frames = directory.appendingPathComponent("frames")
+        try FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
+        print("PREVIEW screen=\(model.geometry.screen) idle=\(idle) reduceMotion=\(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)")
+        var index = 0
+        func sample(_ name: String?) async throws {
+            let config = SCStreamConfiguration()
+            config.width = Int(host.panel.frame.width.rounded(.up))
+            config.height = Int(host.panel.frame.height.rounded(.up))
+            config.ignoreShadowsSingleWindow = true
+            config.showsCursor = false
+            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            // The panel grows during a transition. Keep the video canvas fixed.
+            let w = 1024, h = 1024
+            guard image.width <= w, image.height <= h,
+                  let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+                throw Failure(reason: "invalid capture size \(image.width)x\(image.height)")
+            }
+            ctx.setFillColor(gray: 0.55, alpha: 1)
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            ctx.draw(image, in: CGRect(x: (w - image.width) / 2, y: h - image.height,
+                                       width: image.width, height: image.height))
+            guard let bitmap = ctx.makeImage(),
+                  let data = NSBitmapImageRep(cgImage: bitmap).representation(using: .png, properties: [:]) else {
+                throw Failure(reason: "PNG encoding failed")
+            }
+            try data.write(to: frames.appendingPathComponent(String(format: "%04d.png", index)))
+            index += 1
+            if let name { try data.write(to: directory.appendingPathComponent(name + ".png")) }
+        }
+        func stage(_ name: String, _ tool: MediaTool?) async throws {
+            let start = CACurrentMediaTime()
+            repeat {
+                try await sample(nil)
+                try await Task.sleep(nanoseconds: 50_000_000)
+            } while CACurrentMediaTime() - start < 1.25
+            let target = model.geometry.frame(for: tool == nil ? idle : model.size)
+            let actual = host.visibleFrame
+            print("PREVIEW \(name) frame=\(actual)")
+            guard abs(actual.midX - target.midX) <= 1, abs(actual.maxY - target.maxY) <= 1,
+                  abs(actual.width - target.width) <= 1, abs(actual.height - target.height) <= 1,
+                  tool == nil || model.workspace.tool == tool,
+                  model.workspace.inputURLs.isEmpty else { throw Failure(reason: name) }
+            try await sample(name)
+        }
+        try await stage("closed", nil)
+        toggle.performClick(nil)
+        try await stage("video", .videoCompressor)
+        guard let control = picker(in: view), let segment = MediaTool.allCases.firstIndex(of: .imageCompressor) else {
+            throw Failure(reason: "missing media picker")
+        }
+        control.selectedSegment = segment
+        guard control.sendAction(control.action, to: control.target) else { throw Failure(reason: "image action") }
+        try await stage("images", .imageCompressor)
+        toggle.performClick(nil)
+        try await stage("collapsed", nil)
+        toggle.performClick(nil)
+        try await stage("reopened", .imageCompressor)
+        toggle.performClick(nil)
+        try await stage("final", nil)
     }
 
     static func runAndExit() -> Never {
