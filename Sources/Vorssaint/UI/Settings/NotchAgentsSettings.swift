@@ -25,7 +25,7 @@ struct NotchAgentsSettingsControls: View {
     @AppStorage(DefaultsKey.notchAgentsLimitAlert) private var limitAlert = true
     @AppStorage(DefaultsKey.notchAgentsLimitThreshold) private var limitThreshold = NotchAgentSupport.defaultLimitThreshold
     @AppStorage(DefaultsKey.notchAgentsDailyBudget) private var dailyBudget = 0.0
-    @AppStorage(DefaultsKey.providerAccess) private var providerAccess = false
+    @AppStorage(DefaultsKey.providerAccess) private var providerAccess = true
     @AppStorage(DefaultsKey.notchAgentsPriceUpdates) private var priceUpdates = false
     @State private var dragging: NotchAgentCard?
     @State private var roots: [AgentProvider: Bool] = [:]

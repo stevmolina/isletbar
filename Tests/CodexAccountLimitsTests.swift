@@ -69,6 +69,9 @@ enum CodexAccountLimitsTests {
                         && tiles.map(\.provider) == [.claude, .codex, .codex, .opencode, .codex]
                         && Set(tiles.map(\.id)).count == 5 && tiles.last?.card == .resets,
                      "each Codex account has a card of its own in place of the logs' one, and the Resets card stays")
+        let online = NotchAgentSupport.tiles(cards: [.limits, .spend], providers: [.claude, .opencode], readings: ["grok||", "opencode go||"])
+        suite.expect(online.map(\.provider) == [.claude, nil, nil, nil] && online.map(\.readingKey) == [nil, "grok||", "opencode go||", nil]
+                        && Set(online.map(\.id)).count == 4, "Online readings follow the local limits cards, and OpenCode has one card")
         suite.expect(NotchAgentSupport.tiles(cards: [.limits, .resets], providers: [.claude, .codex], codexAccounts: [])
                         == NotchAgentSupport.tiles(cards: [.limits, .resets], providers: [.claude, .codex])
                         && NotchAgentSupport.height(of: [tiles[1], tiles[2]]) == NotchAgentSupport.accountCardHeight

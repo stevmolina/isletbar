@@ -2,11 +2,11 @@ import SwiftUI
 
 struct IsletProviderPanel: View {
     var localCards: ((Set<String>) -> AnyView)? = nil
-    @AppStorage(DefaultsKey.providerAccess) private var allowed = false
+    @AppStorage(DefaultsKey.providerAccess) private var allowed = true
     @State private var sample = false
-    @State private var loading = false
-    @State private var report: ProviderSnapshot?
-    @State private var request = 0
+    @ObservedObject private var readings = ProviderReadings.shared
+    private var loading: Bool { readings.loadingReport }
+    private var report: ProviderSnapshot? { readings.report ?? readings.limits }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -15,13 +15,13 @@ struct IsletProviderPanel: View {
                 Spacer()
                 Button(sample ? "Exit sample" : "Sample") { sample.toggle() }
             }
-            Text("Allows automatic Claude and Codex checks. Refresh reads sessions, uses saved logins (including Keychain) and contacts providers and pricing services. Active requests may finish.")
+            Text("Checks limits and today\u{2019}s sessions by itself. Uses saved logins (including Keychain) and contacts providers and pricing services. Active requests may finish.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if sample {
                 Text("SAMPLE DATA").font(.caption.bold()).foregroundStyle(.orange)
                 details(.sample)
             } else if allowed {
-                Button(loading ? "Reading…" : "Refresh") { request += 1 }.disabled(loading)
+                Button(loading ? "Reading…" : "Refresh") { readings.refreshReport(force: true) }.disabled(loading)
                 if let report { details(report) }
             } else {
                 Text("Off · Local tracking and alerts still work.").font(.caption)
@@ -34,14 +34,9 @@ struct IsletProviderPanel: View {
                 localCards(Set(names))
             }
         }
-        .onChange(of: allowed) { _, _ in report = nil; request = 0; loading = false }
-        .task(id: request) {
-            guard allowed, request > 0 else { return }
-            loading = true
-            let response = await ProviderSnapshot.fetch(allowed: allowed)
-            guard !Task.isCancelled, allowed else { return }
-            report = response
-            loading = false
+        .onAppear { readings.refreshReport() }
+        .onChange(of: allowed) { _, on in
+            if on { readings.refreshReport(force: true) } else { readings.clear() }
         }
     }
 
