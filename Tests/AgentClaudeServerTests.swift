@@ -61,6 +61,13 @@ enum AgentClaudeServerTests {
                 "seven_day_opus": ["utilization": 70, "resets_at": "2026-10-17T22:59:59Z"],
                 "seven_day_sonnet": NSNull()]]
         }
+        let current: [String: Any] = [
+            "seven_day": ["utilization": 59, "utilization_precise": 58.4],
+            "limits": [["kind": "weekly_scoped", "scope_key": "fable",
+                        "scope": ["model": ["display_name": "Fable"]], "percent": 22, "percent_precise": 21.3]]]
+        let precise = AgentClaudeServer.limits(["rate_limits_available": true, "rate_limits": current], observed: now)
+        suite.expect(precise?.windows.map(\.usedPercent) == [58.4, 21.3] && precise?.windows.last?.scope == "Fable",
+                     "Claude keeps precise percentages and model limits outside the legacy keys")
         let limits = AgentClaudeServer.limits(result(), observed: now)
         suite.expect(limits?.source == .account && limits?.observedAt == now
                         && limits?.windows.map(\.usedPercent) == [62, 9, 70]
