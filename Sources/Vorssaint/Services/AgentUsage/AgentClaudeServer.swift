@@ -139,13 +139,13 @@ enum AgentClaudeServer {
     static func limits(_ result: [String: Any], observed: Date) -> AgentLimits? {
         guard result["rate_limits_available"] as? Bool == true,
               let limits = result["rate_limits"] as? [String: Any] else { return nil }
-        let windows: [AgentLimitWindow] = [
+        var windows: [AgentLimitWindow] = [
             ("five_hour", AgentLimitWindow.Kind.session, 300, nil as String?),
             ("seven_day", .weekly, 10_080, nil),
             ("seven_day_opus", .weekly, 10_080, "Opus"),
             ("seven_day_sonnet", .weekly, 10_080, "Sonnet")].compactMap { key, kind, minutes, scope in
                 guard let window = limits[key] as? [String: Any],
-                      let percent = window["utilization"] as? NSNumber,
+                      let percent = (window["utilization_precise"] as? NSNumber) ?? (window["utilization"] as? NSNumber),
                       CFGetTypeID(percent) != CFBooleanGetTypeID(), percent.doubleValue.isFinite else { return nil }
                 // An idle window has no renewal yet and keeps its percentage,
                 // as in the Claude app's history; one that renewed before the
@@ -157,6 +157,23 @@ enum AgentClaudeServer {
                 return AgentLimitWindow(id: "claude.\(id)", kind: kind, minutes: minutes, scope: scope,
                                         usedPercent: min(100, max(0, percent.doubleValue)), resetsAt: end)
             }
+        // New model quotas can appear only in the scoped list. Keep legacy IDs
+        // for models already read above so alerts and history stay attached.
+        for item in limits["limits"] as? [[String: Any]] ?? [] {
+            guard item["kind"] as? String == "weekly_scoped",
+                  let scope = item["scope"] as? [String: Any],
+                  let model = scope["model"] as? [String: Any],
+                  let name = model["display_name"] as? String, !name.isEmpty,
+                  !windows.contains(where: { $0.scope?.lowercased() == name.lowercased() }),
+                  let percent = (item["percent_precise"] as? NSNumber) ?? (item["percent"] as? NSNumber),
+                  CFGetTypeID(percent) != CFBooleanGetTypeID(), percent.doubleValue.isFinite else { continue }
+            let reset = item["resets_at"].flatMap { $0 is NSNull ? nil : $0 }
+            let end = (reset as? String).flatMap(AgentTimestamp.parse)
+            guard reset == nil || end.map({ $0 > observed }) == true else { continue }
+            windows.append(AgentLimitWindow(id: "claude.model." + name.lowercased(), kind: .weekly,
+                                            minutes: 10_080, scope: name,
+                                            usedPercent: min(100, max(0, percent.doubleValue)), resetsAt: end))
+        }
         guard !windows.isEmpty else { return nil }
         return AgentLimits(provider: .claude, windows: windows, observedAt: observed, source: .account)
     }
