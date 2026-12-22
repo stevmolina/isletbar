@@ -13,6 +13,11 @@ import Foundation
         precondition(view.cards.count == 4 && view.cards[0].metrics.first?.resetsAt != nil)
         precondition(view.cards[2].credit?.balance == "23")
         precondition(view.sessions.count == 1 && view.sessions.first?.cost == 1.25)
+        let claude = ProviderUsage(provider: "Claude", plan: nil, account: nil, email: "a@x.co", metrics: cards[0].metrics, resetCredits: nil)
+        var other = claude; other.email = "b@x.co"
+        var codex = claude; codex.provider = "Codex"
+        let page = ProviderSnapshot(cards: [claude, other, codex] + cards).pageCards(shownClaudeEmail: "A@x.co")
+        precondition(page.map(\.provider) == ["Claude", "Antigravity", "Cursor"] && page[0].email == "b@x.co")
         print("PASS: disabled access, usage, groups, resets, credits, unknown client and session deduplication")
         if CommandLine.arguments.count == 2 {
             let cli = Tokscale(executable: URL(fileURLWithPath: CommandLine.arguments[1]))

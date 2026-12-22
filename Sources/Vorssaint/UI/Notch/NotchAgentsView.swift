@@ -9,6 +9,7 @@ struct NotchAgentsView: View {
     @ObservedObject private var island = NotchService.shared
     @ObservedObject private var usage = AgentUsageService.shared
     @ObservedObject private var accounts = CodexProfileLimitsService.shared
+    @ObservedObject private var readings = ProviderReadings.shared
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.notchSettingsPreview) private var preview
     @AppStorage(DefaultsKey.notchAgentsPeriod) private var period = AgentPeriod.today.rawValue
@@ -45,6 +46,7 @@ struct NotchAgentsView: View {
         return NotchAgentSupport.rows(NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers,
                                                               codexAccounts: codexAccounts.map(\.id),
                                                               claudeAccount: usage.claudeProfile.isDefault ? nil : usage.claudeProfile.id,
+                                                              readings: readings.pageCards.map(ProviderSnapshot.key),
                                                               snapshot: usage.snapshot),
                                       width: size.width)
     }
@@ -112,6 +114,13 @@ struct NotchAgentsView: View {
             usage.pageDidAppear(preview: preview)
             accounts.pageDidAppear(preview: preview)
         }
+        .task {
+            // Due readings only, so asking each minute costs nothing in between.
+            while !preview, !Task.isCancelled {
+                readings.refreshLimits()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
         .onDisappear {
             guard !preview else { return }
             island.showProviders(false)
@@ -167,6 +176,9 @@ struct NotchAgentsView: View {
                                      display: NotchAgentLimitDisplay(rawValue: display) ?? .remaining, text: text,
                                      account: account(tile, now: now),
                                      accountName: provider == .claude ? claudeAccountName : nil)
+            } else if let reading = readings.pageCards.first(where: { ProviderSnapshot.key($0) == tile.readingKey }) {
+                NotchProviderReadingCard(reading: reading, now: now,
+                                         display: NotchAgentLimitDisplay(rawValue: display) ?? .remaining, text: text)
             }
         case .spend:
             NotchAgentSpendCard(snapshot: snapshot, providers: providers, period: shown, text: text)
@@ -281,6 +293,68 @@ private struct NotchAgentLimitReading: View {
             .fixedSize()
             .contentTransition(.numericText())
             .accessibilityIdentifier("notch.agentLimitShare")
+    }
+}
+
+/// A provider read online with no local logs: Grok, Antigravity's groups,
+/// another Claude account. The same two rows as the other limits cards.
+private struct NotchProviderReadingCard: View {
+    let reading: ProviderUsage
+    let now: Date
+    let display: NotchAgentLimitDisplay
+    let text: NotchAgentStrings
+    @Environment(\.locale) private var locale
+
+    private var provider: AgentProvider? { AgentProvider(rawValue: reading.provider.lowercased()) }
+    private var title: String {
+        let detail = reading.account?.label ?? (provider == .claude ? reading.email : nil)
+        return detail.map { reading.provider + " · " + $0 } ?? reading.provider
+    }
+
+    var body: some View {
+        let accent = provider?.tint ?? .teal
+        NotchAgentCardChrome {
+            VStack(alignment: .leading, spacing: 6) {
+                NotchAgentCardHeader(title: title, symbol: "sparkles", tint: accent, provider: provider) {
+                    if let plan = reading.plan { NotchAgentChip(text: plan, tint: accent) }
+                }
+                .help(title)
+                VStack(spacing: 5) {
+                    ForEach(Array(reading.metrics.prefix(2).enumerated()), id: \.offset) { row($0.element, accent: accent) }
+                }
+                if reading.metrics.isEmpty, let balance = reading.credit?.balance {
+                    Text("Credit balance · \(balance)").font(.system(size: 10.5)).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ metric: ProviderUsage.Metric, accent: Color) -> some View {
+        // A window that renewed after the reading starts full again.
+        let renewed = metric.resetsAt.map { $0 <= now } ?? false
+        let used = renewed ? 0 : min(1, max(0, metric.usedPercent / 100))
+        let remaining = display == .remaining
+        let tint: Color = used >= 0.95 ? .red : used >= 0.8 ? .orange : accent
+        let share = remaining ? metric.remainingLabel ?? text.left(AgentFormat.percent(1 - used))
+            : text.usedShare(AgentFormat.percent(used))
+        let countdown = renewed ? nil : metric.resetsAt.map { date -> String in
+            let seconds = date.timeIntervalSince(now)
+            return AgentFormat.duration(max(60, seconds), locale: locale, units: seconds >= 3600 ? 2 : 1)
+        }
+        return VStack(alignment: .leading, spacing: 2) {
+            NotchAgentLimitReading(title: label(metric.label), share: share, countdown: countdown,
+                                   tint: used >= 0.8 ? tint : .white)
+            NotchAgentMeter(value: remaining ? 1 - used : used, tint: tint, height: 4)
+        }
+    }
+
+    private func label(_ raw: String) -> String {
+        switch raw.lowercased() {
+        case "weekly", "week": return text.weekly
+        case "session", "5h": return text.session
+        default: return raw
+        }
     }
 }
 

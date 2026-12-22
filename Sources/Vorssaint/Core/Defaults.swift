@@ -1610,6 +1610,7 @@ enum Defaults {
         DefaultsKey.notchAgentsLimitAlert: true,
         DefaultsKey.notchAgentsLimitThreshold: NotchAgentSupport.defaultLimitThreshold,
         DefaultsKey.notchAgentsDailyBudget: 0.0,
+        DefaultsKey.providerAccess: true,
         DefaultsKey.notchAgentsPriceUpdates: false,
         DefaultsKey.notchLyricsEnabled: true,
         DefaultsKey.notchLyricsOnline: false,

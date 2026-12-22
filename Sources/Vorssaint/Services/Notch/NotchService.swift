@@ -1060,7 +1060,8 @@ final class NotchService: ObservableObject {
         guard !providers.isEmpty else { return 0 }
         return NotchAgentSupport.contentHeight(NotchAgentSupport.rows(
             NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers, codexAccounts: accounts,
-                                    claudeAccount: claudeAccount, snapshot: usage),
+                                    claudeAccount: claudeAccount,
+                                    readings: ProviderReadings.shared.pageCards.map(ProviderSnapshot.key), snapshot: usage),
             width: width))
     }
     var expandedGeometry: NotchGeometry {
@@ -1347,6 +1348,8 @@ final class NotchService: ObservableObject {
         NotchNotificationService.shared.syncWithPreferences()
         NotchAudioLevelService.shared.syncWithPreferences()
         AgentUsageService.shared.syncWithPreferences()
+        // Read ahead, so the first look at the AI page already has them.
+        if NotchAgentSupport.isEnabled() { ProviderReadings.shared.refreshLimits() }
         followsPointer = displayPreference == .pointer || displayPreference == .all
         showsOnAllDisplays = displayPreference == .all
         updateFullscreenDisplays()
@@ -4947,6 +4950,17 @@ final class NotchService: ObservableObject {
                     self?.syncMenuSpaceMonitoring()
                     self?.objectWillChange.send()
                     self?.refreshPresentation()
+                }.store(in: &subscriptions)
+            // Provider readings add cards to the AI page.
+            ProviderReadings.shared.$limits
+                .map { ($0?.cards ?? []).map(ProviderSnapshot.key) }
+                .removeDuplicates()
+                .dropFirst()
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    guard let self, self.selected == .agents else { return }
+                    self.objectWillChange.send()
+                    self.refreshPresentation()
                 }.store(in: &subscriptions)
             // An added or removed Codex account adds or removes a card.
             CodexProfileLimitsService.shared.$states

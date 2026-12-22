@@ -19,7 +19,7 @@ struct ProviderSnapshot {
         sessions = sessions.filter { seen.insert([$0.client.lowercased(), $0.sessionId]).inserted }
     }
 
-    static func fetch(allowed: Bool, locate: () -> Tokscale? = { Tokscale.locate(override: nil) }) async -> Self {
+    static func fetch(allowed: Bool, sessions: Bool = true, locate: () -> Tokscale? = { Tokscale.locate(override: nil) }) async -> Self {
         var result = Self()
         guard allowed, !Task.isCancelled else { return result }
         if let cli = locate() {
@@ -29,10 +29,13 @@ struct ProviderSnapshot {
                 if !usage.problems.isEmpty { result.issues.append("Some limits failed. Check sign-in in the provider apps.") }
             } catch { result.issues.append("Limits unavailable. Check tokscale and provider sign-ins.") }
             guard !Task.isCancelled else { return Self() }
-            _ = await cli.antigravitySync()
-            guard !Task.isCancelled else { return Self() }
-            do { result.sessions = try await cli.sessionsToday().sessions }
-            catch { result.issues.append("Sessions unavailable. Use the bundled tokscale build.") }
+            // The session history takes far longer than the limits, so the AI page skips it.
+            if sessions {
+                _ = await cli.antigravitySync()
+                guard !Task.isCancelled else { return Self() }
+                do { result.sessions = try await cli.sessionsToday().sessions }
+                catch { result.issues.append("Sessions unavailable. Use the bundled tokscale build.") }
+            }
         } else { result.issues.append("No tokscale found. Build with Tools/build-tokscale.sh.") }
         guard !Task.isCancelled else { return Self() }
         for i in result.cards.indices where result.cards[i].provider == "Claude" && result.cards[i].email == nil {
@@ -48,6 +51,27 @@ struct ProviderSnapshot {
         if let go = await OpenCode.read() { result.add(go, "OpenCode") }
         result.normalize()
         return result
+    }
+
+    /// The cards the AI page adds beside its own: every reading except Codex
+    /// and the Claude account it already shows, and those with nothing to say.
+    func pageCards(shownClaudeEmail: String?) -> [ProviderUsage] {
+        cards.filter { card in
+            guard !card.metrics.isEmpty || card.credit?.balance != nil else { return false }
+            switch card.provider.lowercased() {
+            case "codex": return false
+            case "claude":
+                guard let email = card.email, let shownClaudeEmail else { return false }
+                return email.lowercased() != shownClaudeEmail.lowercased()
+            default: return true
+            }
+        }
+    }
+
+    /// Tells two cards of one provider apart: Antigravity's quota groups, or
+    /// two accounts.
+    static func key(_ card: ProviderUsage) -> String {
+        [card.provider, card.account?.id ?? card.account?.label ?? "", card.email ?? ""].joined(separator: "|").lowercased()
     }
 
     mutating func add(_ response: Result<ProviderUsage, ProviderProblem>, _ name: String) {
