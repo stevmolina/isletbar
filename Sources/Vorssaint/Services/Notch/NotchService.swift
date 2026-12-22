@@ -1041,6 +1041,15 @@ final class NotchService: ObservableObject {
     /// first read, when the page fills the island with its progress.
     @Published private(set) var showingProviders = false
 
+    @Published private(set) var agentsTab = NotchAgentTab.limits
+
+    /// Each view has its own height, so the island resizes with the choice.
+    func showAgentsTab(_ tab: NotchAgentTab) {
+        guard tab != agentsTab else { return }
+        agentsTab = tab
+        if expanded && selected == .agents { refreshPresentation() }
+    }
+
     func showProviders(_ visible: Bool) {
         guard visible != showingProviders else { return }
         showingProviders = visible
@@ -1058,11 +1067,11 @@ final class NotchService: ObservableObject {
         let providers = NotchAgentSupport.pageProviders(snapshot: usage, hasCodexAccounts: !accounts.isEmpty,
                                                         hasClaudeAccount: claudeAccount != nil)
         guard !providers.isEmpty else { return 0 }
-        return NotchAgentSupport.contentHeight(NotchAgentSupport.rows(
+        return NotchAgentSupport.pageHeight(
             NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers, codexAccounts: accounts,
                                     claudeAccount: claudeAccount,
                                     readings: ProviderReadings.shared.pageCards.map(ProviderSnapshot.key), snapshot: usage),
-            width: width))
+            tab: agentsTab, ordered: NotchAgentSupport.ordersCards(), width: width)
     }
     var expandedGeometry: NotchGeometry {
         var result = geometry

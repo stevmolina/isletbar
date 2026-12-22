@@ -33,6 +33,7 @@ On by default. Sign in through the provider apps and the AI page shows each prov
 
 The AI page runs `tokscale usage --json`. **All providers** also runs Antigravity sync and `tokscale sessions --json --today --no-spinner`. These can read local logs, use saved credentials, refresh tokens, update caches and contact providers and pricing services. Extra Claude profiles use Keychain and the Anthropic usage API. Muse and OpenCode use their own installed command-line tools. No model prompt is sent to recover missing quota. The panel omits emails, transcript titles, paths and raw errors.
 
+- The AI page has three tabs. **Limits** shows what is left on each plan. **Usage** shows tokens, estimated spend and activity. **Pace** forecasts how much of each plan you will have used by its reset, names the plan to use next and the one to ease off. The forecast assumes you keep using a plan at the average rate since its last reset.
 - Limits include Claude, Codex, Antigravity model groups, Cursor, Grok, Grok Bot and any other cards returned by the tool. Reset dates, credits and plans appear where reported. A missing reading does not mean zero usage.
 - Today groups sessions by client, including Gemini CLI. Expand a client to see model and estimated cost per session. These estimates are separate from the island totals and are not invoices.
 - For an empty panel check provider sign-ins and the bundled tool. Session IDs are counted once per client. Quotas are separated by account or group.
@@ -41,4 +42,4 @@ The AI page runs `tokscale usage --json`. **All providers** also runs Antigravit
 
 Independent fork of [Vorssaint](https://github.com/vorssaint/vorssaint-utils), copyright 2026 Vorssaint, under [GPL-3.0-or-later](LICENSE). See [trademarks](TRADEMARKS.md). The original icon by divisionseven is not used in the build. Isletbar draws its own four bars. Historical docs, community links and sharing services refer to upstream. Do not send sensitive material to those services.
 
-Provider adapters adapted from [Headroom](https://github.com/stevmolina/headroom/tree/eed27b18ea5806fe6c6f1bc121cf4d47d098bc71) by Steven Molina ([MIT](Resources/Headroom-LICENSE.txt)). Tokscale by Junho Yeo ([MIT](Resources/Tokscale-LICENSE.txt)). Both notices ship in the app.
+Provider adapters and provider marks adapted from [Headroom](https://github.com/stevmolina/headroom/tree/eed27b18ea5806fe6c6f1bc121cf4d47d098bc71) by Steven Molina ([MIT](Resources/Headroom-LICENSE.txt)). Tokscale by Junho Yeo ([MIT](Resources/Tokscale-LICENSE.txt)). Both notices ship in the app.

@@ -19,6 +19,21 @@ struct ProviderSnapshot {
         sessions = sessions.filter { seen.insert([$0.client.lowercased(), $0.sessionId]).inserted }
     }
 
+    /// tokscale now and then leaves out a card it gave a moment ago, such as one
+    /// Antigravity group. The last reading stands in until `lifetime` passes.
+    func filling(from previous: Self?, readAt: inout [String: Date], now: Date, lifetime: TimeInterval = 30 * 60) -> Self {
+        var result = self
+        let present = Set(cards.map(Self.key))
+        for key in present { readAt[key] = now }
+        for card in previous?.cards ?? [] {
+            let key = Self.key(card)
+            if !present.contains(key), let read = readAt[key], now.timeIntervalSince(read) < lifetime { result.cards.append(card) }
+        }
+        let kept = Set(result.cards.map(Self.key))
+        readAt = readAt.filter { kept.contains($0.key) }
+        return result
+    }
+
     static func fetch(allowed: Bool, sessions: Bool = true, locate: () -> Tokscale? = { Tokscale.locate(override: nil) }) async -> Self {
         var result = Self()
         guard allowed, !Task.isCancelled else { return result }

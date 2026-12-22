@@ -18,6 +18,12 @@ import Foundation
         var codex = claude; codex.provider = "Codex"
         let page = ProviderSnapshot(cards: [claude, other, codex] + cards).pageCards(shownClaudeEmail: "A@x.co")
         precondition(page.map(\.provider) == ["Claude", "Antigravity", "Cursor"] && page[0].email == "b@x.co")
+        var readAt: [String: Date] = [:]
+        let start = Date()
+        let full = ProviderSnapshot(cards: [cards[0], cards[1]]).filling(from: nil, readAt: &readAt, now: start)
+        let partial = ProviderSnapshot(cards: [cards[1]]).filling(from: full, readAt: &readAt, now: start + 300)
+        precondition(partial.cards.count == 2)
+        precondition(ProviderSnapshot(cards: [cards[1]]).filling(from: partial, readAt: &readAt, now: start + 1801).cards.count == 1)
         print("PASS: disabled access, usage, groups, resets, credits, unknown client and session deduplication")
         if CommandLine.arguments.count == 2 {
             let cli = Tokscale(executable: URL(fileURLWithPath: CommandLine.arguments[1]))

@@ -40,15 +40,14 @@ struct NotchAgentsView: View {
                                                hasClaudeAccount: !usage.claudeProfile.isDefault)
     }
 
-    private var rows: [[NotchAgentTile]] {
+    private var tiles: [NotchAgentTile] {
         // The strings are read here so a change in Settings redraws the page.
         _ = (cardOrder, hiddenCards)
-        return NotchAgentSupport.rows(NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers,
+        return NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers,
                                                               codexAccounts: codexAccounts.map(\.id),
                                                               claudeAccount: usage.claudeProfile.isDefault ? nil : usage.claudeProfile.id,
                                                               readings: readings.pageCards.map(ProviderSnapshot.key),
-                                                              snapshot: usage.snapshot),
-                                      width: size.width)
+                                                              snapshot: usage.snapshot)
     }
 
     var body: some View {
@@ -71,22 +70,38 @@ struct NotchAgentsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if providers.isEmpty {
                 NotchEmptyView(symbol: "sparkles", message: text.empty)
-            } else if rows.isEmpty {
+            } else if tiles.isEmpty {
                 NotchEmptyView(symbol: "square.grid.2x2", message: text.noCards)
             } else {
-                let rows = rows
+                let tiles = tiles
+                let tab = NotchAgentSupport.tab(island.agentsTab, tiles: tiles)
                 TimelineView(.periodic(from: .now, by: 15)) { context in
-                    if NotchAgentSupport.contentHeight(rows) > size.height + 0.5 {
-                        ScrollView { grid(rows, now: context.date) }
-                            .scrollIndicators(.automatic)
-                    } else {
-                        grid(rows, now: context.date)
+                    let plans = plans(at: context.date)
+                    VStack(spacing: NotchAgentSupport.spacing) {
+                        HeadroomTabBar(tabs: NotchAgentSupport.tabs(tiles), selected: tab,
+                                       pick: hiddenLimits ? nil : HeadroomPlan.pick(plans)) { island.showAgentsTab($0) }
+                        ScrollView {
+                            VStack(spacing: NotchAgentSupport.spacing) {
+                                if tab == .pace {
+                                    HeadroomForecastCard(plans: plans, now: context.date)
+                                    HeadroomAdviceCard(plans: plans, now: context.date)
+                                }
+                                if tab == .usage, tiles.contains(where: { $0.card == .models }) {
+                                    HeadroomModelsCard(snapshot: usage.snapshot, period: chosenPeriod, text: text)
+                                }
+                                grid(NotchAgentSupport.rows(tiles, tab: tab, ordered: !cardOrder.isEmpty, width: size.width),
+                                     now: context.date)
+                            }
+                        }
+                        .scrollIndicators(.automatic)
+                        .scrollBounceBehavior(.basedOnSize)
                     }
+                    .environment(\.headroomPlans, plans)
                 }
-                // The period drives several cards, so it sits in the island's
-                // top row, beside the camera, while any of them shows.
+                // Only Usage follows the period, so it sits in the island's
+                // top row, beside the camera, while that view shows.
                 .notchBand(leading: {
-                    if rows.joined().contains(where: { $0.card.followsPeriod }) { periodMenu }
+                    if tab == .usage, tiles.contains(where: { $0.card.followsPeriod }) { periodMenu }
                 })
             }
         }
@@ -129,8 +144,29 @@ struct NotchAgentsView: View {
         }
     }
 
+    private var hiddenLimits: Bool { !tiles.contains { $0.card == .limits } }
+
+    /// Every plan the page knows, local or read online, on one scale.
+    private func plans(at now: Date) -> [HeadroomPlan] {
+        var plans: [HeadroomPlan?] = []
+        if providers.contains(.claude), let limits = usage.snapshot.limits[.claude] {
+            plans.append(HeadroomPlan(limits, id: HeadroomPlan.id(.claude), account: usage.claudeAccountIdentity?.email, now: now))
+        }
+        if !codexAccounts.isEmpty {
+            plans += codexAccounts.map { state in
+                state.currentLimits(at: now).flatMap {
+                    HeadroomPlan($0, id: HeadroomPlan.id(.codex, account: state.id), account: state.profile.name, now: now)
+                }
+            }
+        } else if providers.contains(.codex), let limits = usage.snapshot.limits[.codex] {
+            plans.append(HeadroomPlan(limits, id: HeadroomPlan.id(.codex), account: nil, now: now))
+        }
+        plans += readings.pageCards.map { HeadroomPlan($0, now: now) }
+        return HeadroomPlan.ranked(plans.compactMap { $0 })
+    }
+
     @ViewBuilder private func localCards(excluding names: Set<String>) -> some View {
-        let local = rows.flatMap { $0 }.filter { tile in
+        let local = tiles.filter { tile in
             guard tile.card == .limits, let provider = tile.provider else { return false }
             return !names.contains(provider.rawValue) && !names.contains(provider.displayName.lowercased())
         }
@@ -175,7 +211,8 @@ struct NotchAgentsView: View {
                 NotchAgentLimitsCard(provider: provider, snapshot: snapshot, now: now,
                                      display: NotchAgentLimitDisplay(rawValue: display) ?? .remaining, text: text,
                                      account: account(tile, now: now),
-                                     accountName: provider == .claude ? claudeAccountName : nil)
+                                     accountName: provider == .claude ? claudeAccountName : nil,
+                                     planID: HeadroomPlan.id(provider, account: provider == .codex ? tile.accountID : nil))
             } else if let reading = readings.pageCards.first(where: { ProviderSnapshot.key($0) == tile.readingKey }) {
                 NotchProviderReadingCard(reading: reading, now: now,
                                          display: NotchAgentLimitDisplay(rawValue: display) ?? .remaining, text: text)
@@ -230,7 +267,7 @@ struct NotchAgentsView: View {
     }
 }
 
-private struct NotchAgentChip: View {
+struct NotchAgentChip: View {
     let text: String
     var tint: Color = .white
 
@@ -304,6 +341,7 @@ private struct NotchProviderReadingCard: View {
     let display: NotchAgentLimitDisplay
     let text: NotchAgentStrings
     @Environment(\.locale) private var locale
+    @Environment(\.headroomPlans) private var plans
 
     private var provider: AgentProvider? { AgentProvider(rawValue: reading.provider.lowercased()) }
     private var title: String {
@@ -312,15 +350,18 @@ private struct NotchProviderReadingCard: View {
     }
 
     var body: some View {
-        let accent = provider?.tint ?? .teal
+        let accent = HeadroomPlan.tint(reading.provider)
+        let pace = plans.first { $0.id == ProviderSnapshot.key(reading) }
         NotchAgentCardChrome {
             VStack(alignment: .leading, spacing: 6) {
-                NotchAgentCardHeader(title: title, symbol: "sparkles", tint: accent, provider: provider) {
-                    if let plan = reading.plan { NotchAgentChip(text: plan, tint: accent) }
+                NotchAgentCardHeader(title: pace?.fullName ?? title, symbol: "sparkles", tint: accent, provider: provider,
+                                     logo: HeadroomLogos.image(for: reading.provider)) {
+                    if let pace { HeadroomPaceChip(plan: pace, now: now) }
+                    else if let plan = reading.plan { NotchAgentChip(text: plan, tint: accent) }
                 }
-                .help(title)
+                .help([title, reading.plan].compactMap { $0 }.joined(separator: " · "))
                 VStack(spacing: 5) {
-                    ForEach(Array(reading.metrics.prefix(2).enumerated()), id: \.offset) { row($0.element, accent: accent) }
+                    ForEach(Array(shownMetrics.enumerated()), id: \.offset) { row($0.element, accent: accent) }
                 }
                 if reading.metrics.isEmpty, let balance = reading.credit?.balance {
                     Text("Credit balance · \(balance)").font(.system(size: 10.5)).foregroundStyle(.secondary)
@@ -328,6 +369,13 @@ private struct NotchProviderReadingCard: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Two rows fit, and the most spent window is always one of them.
+    private var shownMetrics: [ProviderUsage.Metric] {
+        let all = reading.metrics
+        guard all.count > 2, let most = all.indices.max(by: { all[$0].usedPercent < all[$1].usedPercent }) else { return all }
+        return most == 0 ? Array(all.prefix(2)) : [all[0], all[most]]
     }
 
     private func row(_ metric: ProviderUsage.Metric, accent: Color) -> some View {
@@ -342,10 +390,13 @@ private struct NotchProviderReadingCard: View {
             let seconds = date.timeIntervalSince(now)
             return AgentFormat.duration(max(60, seconds), locale: locale, units: seconds >= 3600 ? 2 : 1)
         }
+        let elapsed = HeadroomPlan.Window(label: metric.label, used: used, length: HeadroomPlan.length(metric.label),
+                                          resetsAt: metric.resetsAt).elapsed(now)
         return VStack(alignment: .leading, spacing: 2) {
             NotchAgentLimitReading(title: label(metric.label), share: share, countdown: countdown,
                                    tint: used >= 0.8 ? tint : .white)
-            NotchAgentMeter(value: remaining ? 1 - used : used, tint: tint, height: 4)
+            NotchAgentMeter(value: remaining ? 1 - used : used, pace: elapsed.map { remaining ? 1 - $0 : $0 },
+                            tint: tint, height: 4)
         }
     }
 
@@ -353,6 +404,7 @@ private struct NotchProviderReadingCard: View {
         switch raw.lowercased() {
         case "weekly", "week": return text.weekly
         case "session", "5h": return text.session
+        case "monthly", "month": return "Month"
         default: return raw
         }
     }
@@ -379,7 +431,9 @@ private struct NotchAgentLimitsCard: View {
     let text: NotchAgentStrings
     var account: NotchAgentAccount? = nil
     var accountName: String? = nil
+    var planID = ""
     @Environment(\.locale) private var locale
+    @Environment(\.headroomPlans) private var plans
 
     private var limits: AgentLimits? {
         guard let account else { return snapshot.limits[provider] }
@@ -404,12 +458,14 @@ private struct NotchAgentLimitsCard: View {
         let windows = windows
         NotchAgentCardChrome {
             VStack(alignment: .leading, spacing: 6) {
-                NotchAgentCardHeader(title: (account?.name ?? accountName).map { provider.displayName + " · " + $0 }
+                NotchAgentCardHeader(title: plans.first { $0.id == planID }?.fullName ?? (account?.name ?? accountName).map { provider.displayName + " · " + $0 }
                                         ?? provider.displayName,
                                      symbol: provider.symbol, tint: provider.tint, provider: provider) {
                     HStack(spacing: 4) {
+                        let pace = plans.first { $0.id == planID }
+                        if let pace { HeadroomPaceChip(plan: pace, now: now) }
                         if let account {
-                            if let plan = account.plan { NotchAgentChip(text: plan, tint: provider.tint) }
+                            if pace == nil, let plan = account.plan { NotchAgentChip(text: plan, tint: provider.tint) }
                             // A check waiting its turn shows as one under way.
                             if account.checking {
                                 ProgressView().controlSize(.mini).scaleEffect(0.65).frame(width: 12, height: 12)
@@ -422,12 +478,13 @@ private struct NotchAgentLimitsCard: View {
                                 .accessibilityLabel(account.checkLabel)
                             }
                         } else {
-                            if let plan = snapshot.plans[provider] { NotchAgentChip(text: plan.name, tint: provider.tint) }
+                            if pace == nil, let plan = snapshot.plans[provider] { NotchAgentChip(text: plan.name, tint: provider.tint) }
                             if !snapshot.working(provider).isEmpty { NotchAgentPulse(tint: provider.tint, size: 5) }
                         }
                     }
                 }
-                .help(account?.name ?? accountName ?? provider.displayName)
+                .help([account?.name ?? accountName ?? provider.displayName, account?.plan ?? snapshot.plans[provider]?.name]
+                    .compactMap { $0 }.joined(separator: " · "))
                 if let account {
                     let notes = NotchAgentSupport.accountNotes(
                         hasWindows: !windows.isEmpty, checking: account.checking, failure: account.failure,
