@@ -207,6 +207,9 @@ final class NotchSectionRegistry {
         case .music: return 5
         case .tasks: return 6
         case .keepAwake: return 7
+        // Ties agents and comes first in the candidate list: an approval or a
+        // question waits on Steven.
+        case .pokebot: return 3
         }
     }
 }

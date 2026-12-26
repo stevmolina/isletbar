@@ -96,6 +96,7 @@ enum NotchMusicVisibilityTests {
         var downloadName: String?
         var hasAgentActivity = false
         var hasKeepAwakeActivity = false
+        var hasPokebotActivity = false
         var awaitsTrackNotice = false
         var timerStripWing: CGFloat = 44
         func timerStripWing(for companion: NotchCompactActivity?, in geometry: NotchGeometry) -> CGFloat { timerStripWing }
@@ -111,6 +112,8 @@ enum NotchMusicVisibilityTests {
                                showsJoin: Bool) -> CGFloat { calendarStripWing }
         var keepAwakeStripWing: CGFloat = 44
         func keepAwakeStripWing(in geometry: NotchGeometry) -> CGFloat { keepAwakeStripWing }
+        var pokebotStripWing: CGFloat = 96
+        func pokebotStripWing(in geometry: NotchGeometry) -> CGFloat { pokebotStripWing }
         var notchNeedsMonitor = false
         var heldDrag = false
         var pinned = false

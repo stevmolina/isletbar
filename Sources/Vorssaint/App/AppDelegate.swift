@@ -93,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         // views until the sections are wired.
         NotchBuiltinSections.register()
         CallCoachClient.shared.start()
+        PokebotClient.shared.start()
         GlobalShortcut.startObservingKeyboardLayout()
         // UNUserNotificationCenter aborts in a process without a bundle;
         // guard keeps ad-hoc runs of the bare binary alive for probing.

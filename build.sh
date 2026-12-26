@@ -357,6 +357,8 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Notch/CallCoachSupport.swift
         Sources/Vorssaint/Services/Notch/CaptureGuard.swift
         Sources/Vorssaint/UI/Notch/NotchMeetingPage.swift
+        Sources/Vorssaint/Services/Notch/PokebotSupport.swift
+        Sources/Vorssaint/Services/Notch/PokebotTokenStore.swift
         Sources/Vorssaint/Services/Notch/NotchMenuBarSpace.swift
         Sources/Vorssaint/Services/Notch/NotchAudioLevelSupport.swift
         Sources/Vorssaint/Services/Notch/NotchVolumeKeyGate.swift
