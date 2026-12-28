@@ -763,6 +763,7 @@ private enum MeetingComposerTransport {
         let session: String
         let mode: String
         let text: String
+        let speakerID: String?
     }
 
     private struct Line: Decodable {
@@ -780,7 +781,7 @@ private enum MeetingComposerTransport {
         try await stream(session: session, mode: mode.rawValue, text: text, onDelta: onDelta)
     }
 
-    private static func prepare(_ mode: String, session: String, text: String) throws -> (URLSession, URLRequest) {
+    private static func prepare(_ mode: String, session: String, text: String, speakerID: String? = nil) throws -> (URLSession, URLRequest) {
         try Task.checkCancellation()
         let tokenURL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/call-coach/private-token")
@@ -796,7 +797,7 @@ private enum MeetingComposerTransport {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try JSONEncoder().encode(Input(session: session, mode: mode, text: text))
+        request.httpBody = try JSONEncoder().encode(Input(session: session, mode: mode, text: text, speakerID: speakerID))
 
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -809,8 +810,8 @@ private enum MeetingComposerTransport {
         return (client, request)
     }
 
-    static func load<T: Decodable>(_ mode: String, session: String = "", text: String = "") async throws -> T {
-        let (client, base) = try prepare(mode, session: session, text: text)
+    static func load<T: Decodable>(_ mode: String, session: String = "", text: String = "", speakerID: String? = nil) async throws -> T {
+        let (client, base) = try prepare(mode, session: session, text: text, speakerID: speakerID)
         defer { client.invalidateAndCancel() }
         var request = base
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -870,7 +871,7 @@ private struct PastCall: Decodable, Identifiable {
 private struct PastDetail: Decodable {
     struct Line: Decodable {
         let time, speaker, text: String
-        let speakerID: String?
+        let speakerID, confidence, reason: String?
         var seconds: Int? {
             let parts = time.split(separator: ":")
             guard (2...3).contains(parts.count), parts.allSatisfy({ (Int($0) ?? -1) >= 0 && $0.count <= 5 }) else { return nil }
@@ -887,9 +888,11 @@ private struct PastDetail: Decodable {
     let summary: String
     let lines: [Line]
     let turns: [Turn]
-    private enum CodingKeys: String, CodingKey { case summary, lines }
+    let candidates: [String]
+    private enum CodingKeys: String, CodingKey { case summary, lines, candidates }
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        candidates = try values.decodeIfPresent([String].self, forKey: .candidates) ?? []
         summary = try values.decode(String.self, forKey: .summary)
         lines = try values.decode([Line].self, forKey: .lines)
         var result: [Turn] = []
@@ -927,7 +930,7 @@ private struct CallHistory: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Button {
-                    if selected != nil { selected = nil } else { close() }
+                    if selected != nil { selected = nil; retry += 1 } else { close() }
                 } label: {
                     Label(selected == nil ? "Meeting" : "Call history", systemImage: "chevron.left")
                 }.foregroundStyle(historyMint)
@@ -1014,6 +1017,11 @@ private struct CallReview: View {
     @State private var request: Exchange?
     @State private var failure = ""
     @State private var showAll = false
+    @State private var editing: PastDetail.Line?
+    @State private var name = ""
+    @State private var saving: String?
+    @State private var saveFailed = false
+    @FocusState private var naming: Bool
     private struct Exchange: Identifiable {
         let id = UUID()
         let question: String
@@ -1069,6 +1077,9 @@ private struct CallReview: View {
                     .onChange(of: request?.id) { _, value in if value != nil { proxy.scrollTo("top", anchor: .top) } }
                     .onChange(of: transcript) { _, open in if open { proxy.scrollTo("transcript", anchor: .top) } }
                 }
+                if let editing {
+                    editor(editing, detail)
+                } else {
                 HStack {
                     TextField("Ask AI about this call", text: $draft).textFieldStyle(.plain).onSubmit(ask)
                     if request != nil {
@@ -1079,6 +1090,7 @@ private struct CallReview: View {
                     }
                 }.padding(9).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
                 if clean.utf16.count > 2000 { Text("Shorten your question to 2,000 characters.").font(.caption) }
+                }
             } else if failed {
                 Button("Call unavailable. Retry") { retry += 1 }
             } else { ProgressView().controlSize(.small) }
@@ -1089,6 +1101,22 @@ private struct CallReview: View {
             catch { if !Task.isCancelled { failed = true } }
         }
         .task(id: request?.id) { await respond() }
+        .task(id: saving) {
+            guard let saving, let id = editing?.speakerID else { return }
+            do {
+                let fresh: PastDetail = try await MeetingComposerTransport.load("speaker", session: call.id, text: saving, speakerID: id)
+                try Task.checkCancellation()
+                detail = fresh
+                recap = ""
+                turns = []
+                failure = ""
+                filter = ""
+                editing = nil
+            } catch {
+                if !Task.isCancelled { saveFailed = true }
+            }
+            self.saving = nil
+        }
     }
 
     private var clean: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -1154,6 +1182,58 @@ private struct CallReview: View {
         .lineSpacing(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
     }
 
+    private func speakerButton(_ line: PastDetail.Line) -> some View {
+        Button {
+            name = line.confidence == "unknown" ? "" : line.speaker
+            saveFailed = false
+            editing = line
+        } label: {
+            HStack(spacing: 6) {
+                Text(verbatim: line.speaker).font(.system(size: 13, weight: .semibold)).foregroundStyle(historyMint)
+                if line.confidence == "suggested" {
+                    Text("Suggested").font(.caption).foregroundStyle(.secondary)
+                } else if line.confidence == "unknown" {
+                    Text("Identify").font(.caption).foregroundStyle(.secondary)
+                }
+                Image(systemName: line.confidence == "manual" ? "checkmark.circle" : "pencil").font(.caption)
+            }.contentShape(Rectangle())
+        }
+        .disabled(line.speakerID == nil || saving != nil || request != nil)
+        .help(line.reason ?? "Edit speaker for this call")
+    }
+
+    private func editor(_ line: PastDetail.Line, _ detail: PastDetail) -> some View {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let valid = !cleanName.isEmpty && cleanName.utf16.count <= 80 && !cleanName.contains(where: { $0.isNewline || "@<>".contains($0) })
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text(verbatim: "Edit \(line.speaker) for this call").lineLimit(1)
+                Spacer()
+                if line.confidence == "manual" {
+                    Button("Reset") { saving = "" }
+                }
+                Button("Cancel") { editing = nil }
+            }.font(.caption)
+            if saveFailed { Text("Couldn’t save. Check the name and retry.").font(.caption).foregroundStyle(.orange) }
+            else if let reason = line.reason { Text(verbatim: reason).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+            HStack {
+                TextField("Speaker name", text: $name).textFieldStyle(.plain)
+                    .focused($naming).onAppear { naming = true }
+                    .onSubmit { if valid && saving == nil { saving = cleanName } }
+                if !detail.candidates.isEmpty {
+                    Menu("People") {
+                        ForEach(detail.candidates, id: \.self) { candidate in
+                            Button { name = candidate } label: { Text(verbatim: candidate) }
+                        }
+                    }.fixedSize()
+                }
+                Button(line.confidence == "suggested" && cleanName == line.speaker ? "Confirm" : "Save") {
+                    saving = cleanName
+                }.foregroundStyle(historyMint).disabled(!valid)
+            }.padding(9).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+        }.disabled(saving != nil)
+    }
+
     @ViewBuilder private func transcriptRows(_ detail: PastDetail) -> some View {
         TextField("Find a phrase, speaker or time", text: $filter).textFieldStyle(.roundedBorder)
         let term = filter.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1165,7 +1245,7 @@ private struct CallReview: View {
         ForEach(rows, id: \.offset) { _, row in
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(verbatim: row.first.speaker).font(.system(size: 13, weight: .semibold)).foregroundStyle(historyMint)
+                    speakerButton(row.first)
                     Spacer()
                     Text(verbatim: row.range).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
                 }
