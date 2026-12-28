@@ -259,12 +259,14 @@ final class RecordingStudioService: ObservableObject {
         permissions.refresh()
 
         guard permissions.screenRecording else {
-            permissionHint = "Isletbar needs Screen Recording access to record."
+            // The floating panel can cover the system alert's buttons.
+            // Close it before requesting access. Input choices survive reopening.
+            close()
             permissions.requestScreenRecording()
             return
         }
         guard permissions.accessibility else {
-            permissionHint = "Isletbar needs Accessibility access to pick what to record."
+            close()
             permissions.requestAccessibility()
             return
         }
