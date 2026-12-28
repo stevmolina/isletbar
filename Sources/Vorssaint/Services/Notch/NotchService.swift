@@ -1046,7 +1046,7 @@ final class NotchService: ObservableObject {
         let controls = NotchSupport.controls()
         let sliders = controls.filter(\.isLevel).count
         let shortcuts = controls.filter { !$0.isLevel && $0 != .music }.count
-        return geometry.expandedSize(module: module, detail: detail, panel: panel, detailHeight: detailHeight,
+        let size = geometry.expandedSize(module: module, detail: detail, panel: panel, detailHeight: detailHeight,
                                      shortcutCount: shortcuts,
                                      sliderCount: sliders, controlsHaveMusic: controls.contains(.music), musicHasContent: NotchMusicService.shared.playback != nil,
                                      musicShowsVolume: musicShowsVolume,
@@ -1059,6 +1059,18 @@ final class NotchService: ObservableObject {
                                         ? NotchTimerService.shared.session.mode : NotchTimerSupport.savedMode(),
                                      agentsHeight: module == .agents && !detail && !panel
                                         ? agentsContentHeight(width: geometry.contentWidth) : nil)
+        return Self.readingSize(size, module: module, detail: detail, panel: panel, geometry: geometry)
+    }
+
+    // Keep the larger reading surface local to Meeting. Other pages, including
+    // the section picker and overlays, retain their natural preset dimensions.
+    private static func readingSize(_ size: CGSize, module: NotchModule, detail: Bool, panel: Bool,
+                                    geometry: NotchGeometry) -> CGSize {
+        guard module == .meeting, !detail, !panel, geometry.layout == .spacious,
+              UserDefaults.standard.bool(forKey: "notchLargeMeeting") else { return size }
+        let availableWidth = geometry.screen.width - 24 - NotchQuickAccessLayout.gutter * 2
+        let availableHeight = geometry.screen.height - 48 - geometry.quickAccessBottomInset
+        return CGSize(width: min(600, availableWidth), height: min(480, availableHeight))
     }
 
     /// The AI page is as tall as the cards it shows; nil while the logs are
