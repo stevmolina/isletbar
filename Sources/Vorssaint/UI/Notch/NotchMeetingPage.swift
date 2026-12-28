@@ -31,6 +31,11 @@ struct NotchMeetingPage: View {
                         .padding(.bottom, 8)
                 }
                 .scrollIndicators(.automatic)
+                if isLive, connection == .connected, let id = meeting.session, !id.isEmpty,
+                   address == CallCoachSupport.defaultStreamAddress || address == "http://localhost:4747" {
+                    MeetingComposer(session: id)
+                        .id(id)
+                }
             }
             .onChange(of: meeting.session ?? meeting.status.session) { _, _ in
                 proxy.scrollTo(topAnchor, anchor: .top)
@@ -448,5 +453,360 @@ struct NotchActivityChipLabel: View {
         .frame(maxWidth: .infinity)
         .frame(height: NotchActivityPickerLayout.rowHeight)
         .foregroundStyle(chosen ? Color.black : Color.white)
+    }
+}
+
+import Foundation
+import Combine
+import SwiftUI
+
+@MainActor
+struct MeetingComposer: View {
+    private static let focusRequest = Notification.Name("MeetingComposer.focus")
+
+    @ObservedObject private var model: MeetingComposerModel
+    @FocusState private var fieldFocused: Bool
+
+    private let mint = Color(red: 0.53, green: 0.96, blue: 0.79)
+
+    init(session: String) {
+        model = MeetingComposerModel.shared(for: session)
+    }
+
+    static func reset() { MeetingComposerModel.reset() }
+
+    static func requestFocus() {
+        NotificationCenter.default.post(name: focusRequest, object: nil)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if model.showsChat, !model.turns.isEmpty {
+                chat
+            }
+            HStack(spacing: 5) {
+                HStack(spacing: 1) {
+                    modeButton(.ask, title: "Ask AI")
+                    modeButton(.thought, title: "Add thought")
+                }
+                .padding(2)
+                .background(.white.opacity(0.06), in: Capsule())
+                Spacer(minLength: 0)
+
+                if let feedback = model.feedback {
+                    Text(verbatim: feedback)
+                        .foregroundStyle(model.failed ? Color.orange : mint)
+                        .lineLimit(1)
+                        .help(feedback)
+                }
+
+                Label("Private", systemImage: "lock")
+                    .foregroundStyle(.white.opacity(0.65))
+                    .help("Sent to Claude for this call. Thoughts guide future suggestions.")
+                    .fixedSize()
+
+                if !model.turns.isEmpty {
+                    Button {
+                        model.showsChat.toggle()
+                    } label: {
+                        Image(systemName: model.showsChat ? "chevron.down" : "chevron.up")
+                            .frame(width: 20, height: 18)
+                    }
+                    .buttonStyle(.plain)
+                    .help(model.showsChat ? "Hide chat" : "Show chat")
+                    .accessibilityLabel(model.showsChat ? "Hide chat" : "Show chat")
+                }
+            }
+            .font(.system(size: 11, weight: .medium))
+
+            HStack(spacing: 6) {
+                TextField(
+                    model.mode == .ask ? "Ask about this call…" : "Add a private thought…",
+                    text: $model.draft
+                )
+                .textFieldStyle(.plain)
+                .focused($fieldFocused)
+                .onSubmit { model.submit() }
+                .font(.system(size: 14))
+                .disabled(model.ended)
+
+                if model.sending {
+                    ProgressView().controlSize(.mini)
+                        .accessibilityLabel("Sending")
+                } else if !fieldFocused, model.draft.isEmpty {
+                    Button("⇧⌘K") { fieldFocused = !model.ended }
+                        .buttonStyle(.plain)
+                        .help("Focus private input")
+                        .accessibilityLabel("Focus private input")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+
+                Button(action: model.submit) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(width: 18, height: 18)
+                        .background(mint.opacity(0.16), in: Circle())
+                        .foregroundStyle(mint)
+                }
+                .buttonStyle(.plain)
+                .disabled(!model.canSubmit)
+                .opacity(model.canSubmit ? 1 : 0.45)
+                .accessibilityLabel("Send private message")
+            }
+            .padding(.horizontal, 7)
+            .frame(height: 31)
+            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(mint.opacity(fieldFocused ? 0.6 : 0.12))
+                    .allowsHitTesting(false)
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(.black, in: RoundedRectangle(cornerRadius: 10))
+        .foregroundStyle(.white)
+        .background {
+            Button("Focus private input") { fieldFocused = !model.ended }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: Self.focusRequest)) { _ in
+            fieldFocused = !model.ended
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func modeButton(_ mode: MeetingComposerModel.Mode, title: String) -> some View {
+        let selected = model.mode == mode
+        return Button {
+            model.mode = mode
+            fieldFocused = !model.ended
+        } label: {
+            Text(title)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .foregroundStyle(selected ? mint : .white.opacity(0.68))
+                .background(selected ? mint.opacity(0.14) : Color.clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(model.sending)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var chat: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(model.turns) { turn in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: turn.question)
+                                .foregroundStyle(mint)
+                            Text(verbatim: turn.reply.isEmpty ? "Thinking…" : turn.reply)
+                                .textSelection(.enabled)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Color.clear.frame(height: 1).id("private-chat-bottom")
+                }
+                .font(.system(size: 14))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8)
+            }
+            .frame(height: 112)
+            .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
+            .onChange(of: model.turns.last, initial: true) { _, _ in
+                proxy.scrollTo("private-chat-bottom", anchor: .bottom)
+            }
+        }
+    }
+}
+
+@MainActor
+private final class MeetingComposerModel: ObservableObject {
+    enum Mode: String { case ask, thought }
+
+    struct Turn: Identifiable, Equatable {
+        let id = UUID()
+        let question: String
+        var reply = ""
+    }
+
+    @Published var mode = Mode.ask { didSet { feedback = nil } }
+    @Published var draft = ""
+    @Published var showsChat = true
+    @Published private(set) var turns: [Turn] = []
+    @Published private(set) var feedback: String?
+    @Published private(set) var failed = false
+    @Published private(set) var sending = false
+    @Published private(set) var ended = false
+
+    private static var current: MeetingComposerModel?
+    private let session: String
+    private var submission: Task<Void, Never>?
+
+    private var lifecycle: AnyCancellable?
+
+    private init(session: String) {
+        self.session = session
+        lifecycle = CallCoachClient.shared.$meeting.dropFirst().sink { [weak self] value in
+            guard let self, Self.current === self else { return }
+            if value.session != session || value.status.isEnded || value.status.isIdle {
+                Self.reset()
+            }
+        }
+    }
+
+    static func shared(for session: String) -> MeetingComposerModel {
+        if let current, current.session == session { return current }
+        reset()
+        let model = MeetingComposerModel(session: session)
+        current = model
+        return model
+    }
+
+    static func reset() {
+        guard let current else { return }
+        current.lifecycle?.cancel()
+        current.submission?.cancel()
+        current.submission = nil
+        current.turns = []
+        current.draft = ""
+        current.feedback = nil
+        current.sending = false
+        current.ended = true
+        Self.current = nil
+    }
+
+    var canSubmit: Bool {
+        !session.isEmpty && !ended && !sending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func submit() {
+        guard canSubmit else { return }
+        let submittedDraft = draft
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let submittedMode = mode
+        feedback = nil
+        failed = false
+        sending = true
+        if submittedMode == .ask {
+            turns.append(Turn(question: text))
+            showsChat = true
+        }
+
+        submission = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await MeetingComposerTransport.send(session: session, mode: submittedMode, text: text) { delta in
+                    guard submittedMode == .ask, let last = self.turns.indices.last else { return }
+                    self.turns[last].reply += delta
+                }
+                try Task.checkCancellation()
+                if submittedMode == .ask, turns.last?.reply.isEmpty == true {
+                    throw MeetingComposerTransport.Failure.emptyReply
+                }
+                if draft == submittedDraft, mode == submittedMode { draft = "" }
+                if submittedMode == .thought { feedback = "Thought added" }
+            } catch {
+                guard !Task.isCancelled else { return }
+                if submittedMode == .ask { turns.removeLast() }
+                failed = true
+                switch error {
+                case MeetingComposerTransport.Failure.ended:
+                    ended = true
+                    feedback = "Call ended"
+                case MeetingComposerTransport.Failure.token:
+                    feedback = "Private chat unavailable"
+                case MeetingComposerTransport.Failure.emptyReply:
+                    feedback = "No reply. Retry"
+                default:
+                    feedback = "Send failed. Retry"
+                }
+            }
+            sending = false
+            submission = nil
+        }
+    }
+}
+
+@MainActor
+private enum MeetingComposerTransport {
+    enum Failure: Error { case ended, token, response, emptyReply }
+
+    private struct Input: Encodable {
+        let session: String
+        let mode: String
+        let text: String
+    }
+
+    private struct Line: Decodable {
+        let delta: String?
+        let done: Bool?
+        let error: String?
+    }
+
+    static func send(
+        session: String,
+        mode: MeetingComposerModel.Mode,
+        text: String,
+        onDelta: (String) -> Void
+    ) async throws {
+        try Task.checkCancellation()
+        let tokenURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/call-coach/private-token")
+        guard let token = try? String(contentsOf: tokenURL, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !token.isEmpty, !token.contains(where: { $0.isNewline }) else {
+            throw Failure.token
+        }
+
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:4747/private")!)
+        request.httpMethod = "POST"
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONEncoder().encode(Input(session: session, mode: mode.rawValue, text: text))
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.urlCredentialStorage = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.connectionProxyDictionary = [:]
+        configuration.timeoutIntervalForResource = 180
+        let client = URLSession(configuration: configuration, delegate: MeetingComposerNoRedirect(), delegateQueue: nil)
+        defer { client.invalidateAndCancel() }
+
+        let (bytes, response) = try await client.bytes(for: request)
+        guard let http = response as? HTTPURLResponse else { throw Failure.response }
+        if http.statusCode == 409 { throw Failure.ended }
+        guard http.statusCode == 200, http.mimeType == "application/x-ndjson" else { throw Failure.response }
+
+        let decoder = JSONDecoder()
+        for try await rawLine in bytes.lines {
+            try Task.checkCancellation()
+            let line = try decoder.decode(Line.self, from: Data(rawLine.utf8))
+            if line.error != nil { throw Failure.response }
+            if let delta = line.delta { onDelta(delta) }
+            if line.done == true { return }
+        }
+        throw Failure.response
+    }
+}
+
+private final class MeetingComposerNoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 }
