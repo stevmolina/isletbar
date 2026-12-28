@@ -1937,6 +1937,14 @@ enum RepositoryFeatureTests {
         suite.expect(buildScriptCode.contains { $0.contains("(( DEV || INSTALL ))")
                                             && $0.contains("developer_id_identity") },
                "the signing setup guard covers every install, not only the Developer variant")
+        // Prefer an installed Apple Development certificate over the self-signed
+        // fallback so local builds carry a real TeamIdentifier and macOS Keychain
+        // keeps a stable teamid partition across rebuilds instead of re-prompting.
+        let appleDevCheckIndex = buildScriptCode.firstIndex { $0.contains("if resolve_apple_development_identity") }
+        let legacyCheckIndex = buildScriptCode.firstIndex { $0.contains("elif legacy_identity_installed") }
+        suite.expect(appleDevCheckIndex != nil && legacyCheckIndex != nil
+                && appleDevCheckIndex! < legacyCheckIndex!,
+               "build.sh prefers a working Apple Development identity over the self-signed fallback")
         // The setup script must run against the stock /usr/bin/openssl, which
         // is LibreSSL: it rejects OpenSSL 3's -legacy flag outright, and the
         // script once died on exactly that with its stderr discarded. The
