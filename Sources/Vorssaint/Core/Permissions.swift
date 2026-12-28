@@ -17,6 +17,10 @@ final class Permissions: ObservableObject {
 
     @Published private(set) var accessibility = false
     @Published private(set) var screenRecording = false
+
+    /// At capture time the published value may still be queued on the main thread.
+    var canCaptureScreenNow: Bool { CGPreflightScreenCaptureAccess() }
+
     /// Optional — only used to make the uninstaller's scan more thorough by
     /// reaching protected locations. There is no API prompt for it; the user
     /// grants it in System Settings.

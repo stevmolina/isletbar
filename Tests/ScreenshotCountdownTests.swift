@@ -33,6 +33,7 @@ enum ScreenshotCountdownTests {
     final class Permissions {
         static let shared = Permissions()
         let screenRecording = true
+        let canCaptureScreenNow = true
         func requestScreenRecording() {}
     }
     final class ColorSamplerService {

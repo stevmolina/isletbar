@@ -550,12 +550,8 @@ final class ScreenRecorderService: ObservableObject {
         guard AppFeature.screenRecorder.isAvailable, !isFinishing,
               session == nil, countdown == nil, !isAwaitingMicrophone,
               !isPreparingRecording else { return false }
-        guard Permissions.shared.screenRecording else {
+        guard Permissions.shared.canCaptureScreenNow else {
             Permissions.shared.requestScreenRecording()
-            return false
-        }
-        guard Permissions.shared.accessibility else {
-            Permissions.shared.requestAccessibility()
             return false
         }
         guard RecorderSupport.canStart(freeBytes: RecorderTakeStore.shared.freeBytes()) else {

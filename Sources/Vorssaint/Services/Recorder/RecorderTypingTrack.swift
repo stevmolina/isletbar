@@ -32,7 +32,8 @@ final class RecorderTypingSampler {
     }
 
     func start() {
-        guard globalMonitor == nil, localMonitor == nil else { return }
+        // Typing timing is optional. Screen capture can run without keyboard access.
+        guard globalMonitor == nil, localMonitor == nil, AXIsProcessTrusted() else { return }
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.record(event)
         }
