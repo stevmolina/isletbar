@@ -68,6 +68,32 @@ LEGACY_IDENTITY="Isletbar Utils Signing"
 
 developer_id_identity() { printf "%s" "${ISLETBAR_SIGN_ID:-}"; }
 
+# Returns 0 and sets APPLE_DEV_ID / APPLE_DEV_NAME to the first working Apple
+# Development identity. Unlike a self-signed cert, an Apple-issued identity sets
+# a TeamIdentifier, so macOS Keychain assigns a stable `teamid:<TEAM>` partition
+# across rebuilds instead of pinning ACLs to each binary's CDHash.
+APPLE_DEV_ID=""
+APPLE_DEV_NAME=""
+resolve_apple_development_identity() {
+    local line sha name probe
+    while IFS= read -r line; do
+        [[ "$line" == *'"Apple Development:'* ]] || continue
+        sha="$(printf '%s\n' "$line" | sed -n 's/^[[:space:]]*[0-9]*)[[:space:]]*\([0-9A-Fa-f]\{40\}\)[[:space:]]*".*/\1/p')"
+        name="$(printf '%s\n' "$line" | sed -n 's/^[[:space:]]*[0-9]*)[[:space:]]*[0-9A-Fa-f]\{40\}[[:space:]]*"\([^"]*\)".*/\1/p')"
+        [[ -n "$sha" ]] || continue
+        probe="$(mktemp)"
+        cp /bin/echo "$probe"
+        if /usr/bin/codesign --force --strip-disallowed-xattrs --sign "$sha" "$probe" >/dev/null 2>&1; then
+            rm -f "$probe"
+            APPLE_DEV_ID="$sha"
+            APPLE_DEV_NAME="$name"
+            return 0
+        fi
+        rm -f "$probe"
+    done < <(/usr/bin/security find-identity -v -p codesigning 2>/dev/null || true)
+    return 1
+}
+
 # A find-identity listing also names certificates codesign then rejects (an
 # expired one fails the build with errSecInternalComponent), and -v excludes
 # every self-signed one; ask codesign itself with a throwaway copy of /bin/echo.
@@ -85,19 +111,41 @@ legacy_identity_installed() {
     return $signed
 }
 
+# Signing, in order of preference:
+#   1. Developer ID Application (ISLETBAR_SIGN_ID) — notarized releases with
+#      hardened runtime, entitlements and a secure timestamp.
+#   2. Apple Development — Apple-issued local identity with a real TeamIdentifier,
+#      so Keychain partitions (`teamid:<TEAM>`) and TCC grants survive rebuilds.
+#   3. "Isletbar Utils Signing" — legacy self-signed fallback for contributors
+#      without an Apple Development certificate.
+#   4. Ad-hoc (`-`) — CI or fresh clone with no identity at all.
+DEVID="$(developer_id_identity)"
+LOCAL_SIGN_ID="-"
+LOCAL_SIGN_DESC="ad-hoc (no identity installed — run Tools/setup-signing.sh)"
+
+if (( ! TEST )) && [[ -z "$DEVID" ]]; then
+    if resolve_apple_development_identity; then
+        LOCAL_SIGN_ID="$APPLE_DEV_ID"
+        LOCAL_SIGN_DESC="Apple Development identity: $APPLE_DEV_NAME"
+    elif legacy_identity_installed; then
+        LOCAL_SIGN_ID="$LEGACY_IDENTITY"
+        LOCAL_SIGN_DESC="legacy self-signed identity: $LEGACY_IDENTITY"
+    fi
+fi
+
 # Any build that lands in /Applications needs a stable signature, not just the
 # Developer one: macOS ties Accessibility and Screen Recording grants to the
-# exact binary hash, so an ad-hoc rebuild orphans them while System Settings
-# keeps showing them as granted, and no new prompt ever appears. A plain
-# --install strands them under the released bundle id, on the app the user
-# actually relies on. When no identity is installed, create the stable local one
-# up front instead of falling through to ad-hoc — setup-signing.sh is free,
-# offline and idempotent. Gating on the install rather than the variant keeps
-# this off CI, where neither ci.yml nor release.yml passes --install.
+# exact binary hash, so an ad-hoc rebuild orphans them. When neither Developer
+# ID, Apple Development nor the legacy self-signed identity is installed,
+# create the stable local one up front — setup-signing.sh is free, offline and
+# idempotent. Gating on the install keeps this off CI.
 if (( DEV || INSTALL )) && [[ -z "$(developer_id_identity)" ]] \
-    && ! legacy_identity_installed; then
+    && [[ -z "$APPLE_DEV_ID" ]] && ! legacy_identity_installed; then
     echo "▸ No signing identity installed; creating the stable local one…"
-    if ! ./Tools/setup-signing.sh; then
+    if ./Tools/setup-signing.sh && legacy_identity_installed; then
+        LOCAL_SIGN_ID="$LEGACY_IDENTITY"
+        LOCAL_SIGN_DESC="legacy self-signed identity: $LEGACY_IDENTITY"
+    else
         echo "  ⚠ Tools/setup-signing.sh failed; signing ad-hoc instead." >&2
         echo "    Accessibility and Screen Recording grants will not survive rebuilds:" >&2
         echo "    System Settings will show them as granted while the app is not trusted." >&2
@@ -162,33 +210,24 @@ finalize_installed_bundle_after_child() {
     local bundle="$1"
     local helper="$bundle/Contents/Library/LaunchServices/$FAN_HELPER_ID"
     local adapter="$bundle/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
-    local devid
-    devid="$(developer_id_identity)"
 
     echo "▸ Finalizing installed signature…"
     sleep 3
-    if [[ -n "$devid" ]]; then
-        sign_finder_new_file_extension "$bundle" "$devid" 1
+    if [[ -n "$DEVID" ]]; then
+        sign_finder_new_file_extension "$bundle" "$DEVID" 1
         [[ -f "$helper" ]] && codesign_with_timestamp_retry --force --strip-disallowed-xattrs \
-            --options runtime --timestamp --identifier "$FAN_HELPER_ID" --sign "$devid" "$helper"
+            --options runtime --timestamp --identifier "$FAN_HELPER_ID" --sign "$DEVID" "$helper"
         [[ -f "$adapter" ]] && codesign_with_timestamp_retry --force --strip-disallowed-xattrs \
-            --options runtime --timestamp --identifier "$NOW_PLAYING_ADAPTER_ID" --sign "$devid" "$adapter"
+            --options runtime --timestamp --identifier "$NOW_PLAYING_ADAPTER_ID" --sign "$DEVID" "$adapter"
         codesign_with_timestamp_retry --force --strip-disallowed-xattrs --options runtime --timestamp \
-            --entitlements "$bundle/Contents/Resources/Signing.entitlements" --sign "$devid" "$bundle"
-    elif legacy_identity_installed; then
-        sign_finder_new_file_extension "$bundle" "$LEGACY_IDENTITY"
-        [[ -f "$helper" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
-            --identifier "$FAN_HELPER_ID" --sign "$LEGACY_IDENTITY" "$helper"
-        [[ -f "$adapter" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
-            --identifier "$NOW_PLAYING_ADAPTER_ID" --sign "$LEGACY_IDENTITY" "$adapter"
-        /usr/bin/codesign --force --strip-disallowed-xattrs --sign "$LEGACY_IDENTITY" "$bundle"
+            --entitlements "$bundle/Contents/Resources/Signing.entitlements" --sign "$DEVID" "$bundle"
     else
-        sign_finder_new_file_extension "$bundle" -
+        sign_finder_new_file_extension "$bundle" "$LOCAL_SIGN_ID"
         [[ -f "$helper" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
-            --identifier "$FAN_HELPER_ID" --sign - "$helper"
+            --identifier "$FAN_HELPER_ID" --sign "$LOCAL_SIGN_ID" "$helper"
         [[ -f "$adapter" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
-            --identifier "$NOW_PLAYING_ADAPTER_ID" --sign - "$adapter"
-        /usr/bin/codesign --force --strip-disallowed-xattrs --sign - "$bundle"
+            --identifier "$NOW_PLAYING_ADAPTER_ID" --sign "$LOCAL_SIGN_ID" "$adapter"
+        /usr/bin/codesign --force --strip-disallowed-xattrs --sign "$LOCAL_SIGN_ID" "$bundle"
     fi
     [[ -f "$helper" ]] && /usr/bin/codesign --verify --strict "$helper"
     [[ -f "$adapter" ]] && /usr/bin/codesign --verify --strict "$adapter"
@@ -795,7 +834,7 @@ cp build/AppIcon.icns "$STAGE/Contents/Resources/AppIcon.icns"
 cp Resources/{Headroom,Tokscale}-LICENSE.txt "$STAGE/Contents/Resources/"
 if [[ -x build/objects/tokscale-4.23.0 ]]; then
     cp build/objects/tokscale-4.23.0 "$STAGE/Contents/MacOS/tokscale"
-    codesign --force --sign "${ISLETBAR_SIGN_ID:--}" "$STAGE/Contents/MacOS/tokscale"
+    codesign --force --sign "${DEVID:-$LOCAL_SIGN_ID}" "$STAGE/Contents/MacOS/tokscale"
 fi
 cp Sources/RecorderGIFCodec/vendor/cgif/LICENSE "$STAGE/Contents/Resources/cgif-LICENSE.txt"
 cp build/MenuBarIcon.png build/MenuBarIcon@2x.png build/BrandMark.png "$STAGE/Contents/Resources/"
@@ -813,17 +852,8 @@ if [[ -d Resources/Images ]]; then
 fi
 xattr -c -r "$STAGE" 2>/dev/null || true
 
-# Signing, in order of preference:
-#   1. Developer ID Application — the real, Apple-issued identity used for
-#      notarized releases. Signed with the hardened runtime (required for
-#      notarization), the app's entitlements and a secure timestamp. Gives a
-#      stable, team-based designated requirement, so permissions persist across
-#      updates AND Gatekeeper shows no "unverified developer" warning.
-#   2. "Isletbar Utils Signing" — the legacy stable self-signed identity, kept
-#      as a fallback so contributors without a Developer ID still get a constant
-#      designated requirement across their local builds.
-#   3. Ad-hoc — fresh clone with no identity at all.
-DEVID="$(developer_id_identity)"
+# Signing uses the identity resolved at startup (DEVID > Apple Development >
+# legacy self-signed > ad-hoc).
 # Both builds use the same read-only domain for menu presentation; only
 # the bundle identifier differs. File requests are authenticated separately.
 cp "$ENTITLEMENTS" "$STAGE/Contents/Resources/Signing.entitlements"
@@ -837,12 +867,9 @@ codesign_app() {
         sign_finder_new_file_extension "$target" "$DEVID" 1
         codesign_with_timestamp_retry --force --strip-disallowed-xattrs --options runtime --timestamp \
             --entitlements "$target/Contents/Resources/Signing.entitlements" --sign "$DEVID" "$target"
-    elif legacy_identity_installed; then
-        sign_finder_new_file_extension "$target" "$LEGACY_IDENTITY"
-        codesign --force --strip-disallowed-xattrs --sign "$LEGACY_IDENTITY" "$target"
     else
-        sign_finder_new_file_extension "$target" -
-        codesign --force --strip-disallowed-xattrs --sign - "$target"
+        sign_finder_new_file_extension "$target" "$LOCAL_SIGN_ID"
+        codesign --force --strip-disallowed-xattrs --sign "$LOCAL_SIGN_ID" "$target"
     fi
 }
 
@@ -851,11 +878,9 @@ codesign_fan_helper() {
     if [[ -n "$DEVID" ]]; then
         codesign_with_timestamp_retry --force --strip-disallowed-xattrs --options runtime --timestamp \
             --identifier "$FAN_HELPER_ID" --sign "$DEVID" "$target"
-    elif legacy_identity_installed; then
-        codesign --force --strip-disallowed-xattrs --identifier "$FAN_HELPER_ID" \
-            --sign "$LEGACY_IDENTITY" "$target"
     else
-        codesign --force --strip-disallowed-xattrs --identifier "$FAN_HELPER_ID" --sign - "$target"
+        codesign --force --strip-disallowed-xattrs --identifier "$FAN_HELPER_ID" \
+            --sign "$LOCAL_SIGN_ID" "$target"
     fi
 }
 
@@ -864,11 +889,9 @@ codesign_now_playing_adapter() {
     if [[ -n "$DEVID" ]]; then
         codesign_with_timestamp_retry --force --strip-disallowed-xattrs --options runtime --timestamp \
             --identifier "$NOW_PLAYING_ADAPTER_ID" --sign "$DEVID" "$target"
-    elif legacy_identity_installed; then
-        codesign --force --strip-disallowed-xattrs --identifier "$NOW_PLAYING_ADAPTER_ID" \
-            --sign "$LEGACY_IDENTITY" "$target"
     else
-        codesign --force --strip-disallowed-xattrs --identifier "$NOW_PLAYING_ADAPTER_ID" --sign - "$target"
+        codesign --force --strip-disallowed-xattrs --identifier "$NOW_PLAYING_ADAPTER_ID" \
+            --sign "$LOCAL_SIGN_ID" "$target"
     fi
 }
 
@@ -880,10 +903,8 @@ sign_bundle() {
 
     if [[ -n "$DEVID" ]]; then
         echo "  signing with Developer ID (hardened runtime): $DEVID"
-    elif legacy_identity_installed; then
-        echo "  signing with legacy self-signed identity: $LEGACY_IDENTITY"
     else
-        echo "  signing ad-hoc (no identity installed — run Tools/setup-signing.sh)"
+        echo "  signing with $LOCAL_SIGN_DESC"
     fi
     [[ -f "$helper" ]] && codesign_fan_helper "$helper"
     [[ -f "$adapter" ]] && codesign_now_playing_adapter "$adapter"
