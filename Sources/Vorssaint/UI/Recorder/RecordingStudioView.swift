@@ -59,7 +59,9 @@ struct RecordingStudioView: View {
             .help("Close")
             Text("Recording Studio")
                 .font(.system(size: 14, weight: .semibold))
-            Spacer()
+                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                .overlay(OverlayPanelDragHandle())
+                .help("Drag to move Recording Studio")
             Menu {
                 Picker("Frame rate", selection: $frameRate) {
                     ForEach(RecorderSupport.frameRates, id: \.self) { rate in

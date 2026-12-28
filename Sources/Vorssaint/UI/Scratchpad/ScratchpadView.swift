@@ -251,7 +251,7 @@ struct ScratchpadView: View {
                 .padding(.leading, 12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
-                .overlay(ScratchpadDragHandle())
+                .overlay(OverlayPanelDragHandle())
             Button {
                 service.togglePin()
             } label: {
@@ -391,24 +391,6 @@ struct ScratchpadView: View {
 private enum ScratchpadDialog {
     case rename(ScratchpadPad)
     case close(ScratchpadPad)
-}
-
-/// A transparent strip over the header that moves the whole panel when
-/// dragged; everything below it stays free for text selection.
-private struct ScratchpadDragHandle: NSViewRepresentable {
-    func makeNSView(context: Context) -> DragHandleView {
-        DragHandleView()
-    }
-
-    func updateNSView(_ nsView: DragHandleView, context: Context) {}
-
-    final class DragHandleView: NSView {
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-        override func mouseDown(with event: NSEvent) {
-            window?.performDrag(with: event)
-        }
-    }
 }
 
 /// An invisible border overlay that gives the borderless panel generous resize
