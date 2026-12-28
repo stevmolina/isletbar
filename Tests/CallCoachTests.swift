@@ -400,3 +400,14 @@ enum CallCoachTests {
                                                        height: NotchActivityPickerLayout.rowHeight))
     }
 }
+
+/// The view tests render Meeting without opening settings or connecting to a live call.
+final class NotchService {
+    static let shared = NotchService()
+    func openSettings(showing module: NotchModule?) {}
+}
+
+final class CallCoachClient {
+    static let shared = CallCoachClient()
+    @Published private(set) var meeting = CallCoachMeeting()
+}
