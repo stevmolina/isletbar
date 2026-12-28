@@ -258,16 +258,11 @@ final class RecordingStudioService: ObservableObject {
         let permissions = Permissions.shared
         permissions.refresh()
 
-        guard permissions.screenRecording else {
+        guard permissions.canCaptureScreenNow else {
             // The floating panel can cover the system alert's buttons.
             // Close it before requesting access. Input choices survive reopening.
             close()
             permissions.requestScreenRecording()
-            return
-        }
-        guard permissions.accessibility else {
-            close()
-            permissions.requestAccessibility()
             return
         }
         if mode != .window, let cameraID = selectedCameraID {

@@ -28,8 +28,9 @@ enum RecorderPreparationTests {
         static var screenRequests = 0
         static var accessibilityRequests = 0
         var microphone: Grant { Self.microphoneState }
-        let screenRecording = true
-        let accessibility = true
+        static var captureAllowed = true
+        var canCaptureScreenNow: Bool { Self.captureAllowed }
+        let accessibility = false
         func requestScreenRecording() { Self.screenRequests += 1 }
         func requestAccessibility() { Self.accessibilityRequests += 1 }
         func requestMicrophone(completion: @escaping (Bool) -> Void) {
@@ -125,6 +126,7 @@ enum RecorderPreparationTests {
             AppFeature.available = true
             Permissions.microphoneState = .granted
             Permissions.microphoneReplies = []
+            Permissions.captureAllowed = true
             Permissions.screenRequests = 0
             Permissions.accessibilityRequests = 0
             RecorderWriter.replies = []
@@ -133,6 +135,16 @@ enum RecorderPreparationTests {
             QuickToolHUD.messages = 0
         }
         defer { reset() }
+
+        reset()
+        let video = Service()
+        suite.expect(video.prepareForSelection() && Permissions.accessibilityRequests == 0,
+                     "screen recording works without Accessibility or a keyboard prompt")
+        Permissions.captureAllowed = false
+        suite.expect(!video.prepareForSelection() && Permissions.screenRequests == 1,
+                     "screen recording still requires screen capture access")
+        Permissions.captureAllowed = true
+        suite.expect(video.prepareForSelection(), "a new screen grant works on the next attempt")
 
         for sources in [(true, false), (false, true), (true, true)] {
             reset()
