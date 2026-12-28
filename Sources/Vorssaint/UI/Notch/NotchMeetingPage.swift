@@ -868,9 +868,47 @@ private struct PastCall: Decodable, Identifiable {
 }
 
 private struct PastDetail: Decodable {
-    struct Line: Decodable { let time, speaker, text: String }
+    struct Line: Decodable {
+        let time, speaker, text: String
+        let speakerID: String?
+        var seconds: Int? {
+            let parts = time.split(separator: ":")
+            guard (2...3).contains(parts.count), parts.allSatisfy({ (Int($0) ?? -1) >= 0 && $0.count <= 5 }) else { return nil }
+            return parts.reduce(0) { $0 * 60 + (Int($1) ?? 0) }
+        }
+    }
+    struct Turn {
+        let first: Line
+        var last: Line
+        var words: String
+        var timestamps: [String]
+        var range: String { first.time == last.time ? first.time : first.time + "–" + last.time }
+    }
     let summary: String
     let lines: [Line]
+    let turns: [Turn]
+    private enum CodingKeys: String, CodingKey { case summary, lines }
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        summary = try values.decode(String.self, forKey: .summary)
+        lines = try values.decode([Line].self, forKey: .lines)
+        var result: [Turn] = []
+        for line in lines {
+            if let prior = result.last, prior.first.speaker == line.speaker,
+               prior.first.speakerID == line.speakerID,
+               let t = line.seconds, let start = prior.first.seconds, let last = prior.last.seconds,
+               (0...12).contains(t - last), t - start < 35,
+               prior.words.count + line.text.count < 410 {
+                let index = result.count - 1
+                result[index].last = line
+                result[index].timestamps.append(line.time)
+                result[index].words += (",.!?;:".contains(line.text.prefix(1)) ? "" : " ") + line.text
+            } else {
+                result.append(Turn(first: line, last: line, words: line.text, timestamps: [line.time]))
+            }
+        }
+        turns = result
+    }
 }
 
 private let historyMint = Color(red: 0.53, green: 0.96, blue: 0.79)
@@ -1012,7 +1050,7 @@ private struct CallReview: View {
                             if !detail.summary.isEmpty {
                                 Text("Wispr summary").font(.headline).foregroundStyle(historyMint)
                                 let summary = detail.summary.trimmingCharacters(in: .whitespacesAndNewlines)
-                                notes(showAll ? summary : String(summary.prefix(450)))
+                                notes(showAll ? summary : String(summary.prefix(450)) + (summary.count > 450 ? "…" : ""))
                                 if summary.count > 450 {
                                     Button(showAll ? "Show less" : "Full summary") { showAll.toggle() }.foregroundStyle(historyMint)
                                 }
@@ -1086,27 +1124,53 @@ private struct CallReview: View {
     private func exchange(_ item: Exchange) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(verbatim: item.question).font(.system(size: 13, weight: .medium)).foregroundStyle(historyMint)
-            Text(verbatim: item.reply.isEmpty ? "Thinking…" : item.reply).lineSpacing(4).textSelection(.enabled)
+            notes(item.reply.isEmpty ? "Thinking…" : item.reply)
         }
     }
 
     private func notes(_ value: String) -> some View {
-        Text(verbatim: value.replacingOccurrences(of: #"(?m)^#{1,6}\s+"#, with: "", options: .regularExpression)
-            .replacingOccurrences(of: "**", with: ""))
-            .lineSpacing(4).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        let lines = value.split(whereSeparator: \.isNewline).map(String.init)
+        return VStack(alignment: .leading, spacing: 7) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { index, raw in
+                let line = raw.trimmingCharacters(in: .whitespaces)
+                let bullet = line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("• ")
+                let clean = line.replacingOccurrences(of: #"^#{1,6}\s+"#, with: "", options: .regularExpression)
+                    .replacingOccurrences(of: "**", with: "")
+                let heading = line.hasPrefix("#") || (line.hasPrefix("**") && line.hasSuffix("**")) ||
+                    ["decisions", "action items", "timeline", "decisiones", "tareas", "cronología"].contains(clean.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ":")))
+                if heading {
+                    Text(verbatim: clean).font(.system(size: 15, weight: .semibold))
+                        .padding(.top, index == 0 ? 0 : 7)
+                } else if bullet {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(raw == line ? "•" : "◦").foregroundStyle(historyMint)
+                        Text(verbatim: String(clean.dropFirst(2)))
+                    }.padding(.leading, raw.first?.isWhitespace == true ? 18 : 0)
+                } else if !clean.isEmpty {
+                    Text(verbatim: clean)
+                }
+            }
+        }
+        .lineSpacing(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
     }
 
     @ViewBuilder private func transcriptRows(_ detail: PastDetail) -> some View {
-        TextField("Find a phrase or speaker", text: $filter).textFieldStyle(.roundedBorder)
-        let rows = detail.lines.enumerated().filter { _, row in
-            filter.isEmpty || row.text.localizedStandardContains(filter) || row.speaker.localizedStandardContains(filter)
+        TextField("Find a phrase, speaker or time", text: $filter).textFieldStyle(.roundedBorder)
+        let term = filter.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rows = detail.turns.enumerated().filter { _, row in
+            term.isEmpty || row.words.localizedStandardContains(term) ||
+                row.first.speaker.localizedStandardContains(term) || row.timestamps.contains { $0.contains(term) }
         }
         if rows.isEmpty { Text("No matching lines").foregroundStyle(.secondary) }
         ForEach(rows, id: \.offset) { _, row in
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: "\(row.time)   \(row.speaker)").font(.caption).foregroundStyle(historyMint)
-                Text(verbatim: row.text).lineSpacing(3).textSelection(.enabled)
-            }
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(verbatim: row.first.speaker).font(.system(size: 13, weight: .semibold)).foregroundStyle(historyMint)
+                    Spacer()
+                    Text(verbatim: row.range).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary)
+                }
+                Text(verbatim: row.words).lineSpacing(4).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }.padding(.vertical, 3)
         }
     }
 }
