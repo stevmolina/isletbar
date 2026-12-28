@@ -15,7 +15,18 @@ struct NotchMeetingPage: View {
     private let secondary = Color.white.opacity(0.68)
     private let topAnchor = "meeting-live"
 
+    @State private var browsing = false
+    @State private var searching = false
+
     var body: some View {
+        if browsing {
+            CallHistory(search: searching) { browsing = false }
+        } else {
+            livePage
+        }
+    }
+
+    @ViewBuilder private var livePage: some View {
         let content = NotchMeetingContent(meeting: meeting, showsAdvice: connection == .connected && isLive && !meeting.status.isError)
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: size.height < 220 ? 4 : 9) {
@@ -81,6 +92,17 @@ struct NotchMeetingPage: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Back to live")
             }
+            Menu {
+                Button("Call history") { searching = false; browsing = true }
+                Button("Search conversations") { searching = true; browsing = true }
+                Divider()
+                Button("Meeting settings") { NotchService.shared.openSettings(showing: .meeting) }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold))
+                    .frame(width: 28, height: 22).contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Meeting options")
         }
     }
 
@@ -755,6 +777,10 @@ private enum MeetingComposerTransport {
         text: String,
         onDelta: (String) -> Void
     ) async throws {
+        try await stream(session: session, mode: mode.rawValue, text: text, onDelta: onDelta)
+    }
+
+    private static func prepare(_ mode: String, session: String, text: String) throws -> (URLSession, URLRequest) {
         try Task.checkCancellation()
         let tokenURL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/call-coach/private-token")
@@ -770,7 +796,7 @@ private enum MeetingComposerTransport {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try JSONEncoder().encode(Input(session: session, mode: mode.rawValue, text: text))
+        request.httpBody = try JSONEncoder().encode(Input(session: session, mode: mode, text: text))
 
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -780,6 +806,21 @@ private enum MeetingComposerTransport {
         configuration.connectionProxyDictionary = [:]
         configuration.timeoutIntervalForResource = 180
         let client = URLSession(configuration: configuration, delegate: MeetingComposerNoRedirect(), delegateQueue: nil)
+        return (client, request)
+    }
+
+    static func load<T: Decodable>(_ mode: String, session: String = "", text: String = "") async throws -> T {
+        let (client, base) = try prepare(mode, session: session, text: text)
+        defer { client.invalidateAndCancel() }
+        var request = base
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await client.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure.response }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    static func stream(session: String, mode: String, text: String, onDelta: (String) -> Void) async throws {
+        let (client, request) = try prepare(mode, session: session, text: text)
         defer { client.invalidateAndCancel() }
 
         let (bytes, response) = try await client.bytes(for: request)
@@ -808,5 +849,264 @@ private final class MeetingComposerNoRedirect: NSObject, URLSessionTaskDelegate 
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
         completionHandler(nil)
+    }
+}
+
+
+private struct PastCall: Decodable, Identifiable {
+    let id, title, takeaway: String
+    let date, duration: Int
+    let people: [String]
+    var start: Date { Date(timeIntervalSince1970: Double(date)) }
+    var day: Date { Calendar.current.startOfDay(for: start) }
+    var metadata: String {
+        var parts = [start.formatted(date: .omitted, time: .shortened)]
+        if duration > 0 { parts.append(duration < 60 ? "<1 min" : "\(duration / 60) min") }
+        if !people.isEmpty { parts.append(people.joined(separator: ", ")) }
+        return parts.joined(separator: "  ·  ")
+    }
+}
+
+private struct PastDetail: Decodable {
+    struct Line: Decodable { let time, speaker, text: String }
+    let summary: String
+    let lines: [Line]
+}
+
+private let historyMint = Color(red: 0.53, green: 0.96, blue: 0.79)
+
+private struct CallHistory: View {
+    let search: Bool
+    let close: () -> Void
+    @State private var selected: PastCall?
+    @State private var query = ""
+    @State private var calls: [PastCall]?
+    @State private var failed = false
+    @State private var retry = 0
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Button {
+                    if selected != nil { selected = nil } else { close() }
+                } label: {
+                    Label(selected == nil ? "Meeting" : "Call history", systemImage: "chevron.left")
+                }.foregroundStyle(historyMint)
+                Spacer()
+                if selected != nil {
+                    Button("Back to Meeting", action: close)
+                } else {
+                    Text("Call history").foregroundStyle(.secondary)
+                }
+            }.font(.system(size: 12, weight: .medium))
+            if let selected {
+                CallReview(call: selected).id(selected.id)
+            } else {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search titles, people and summaries", text: $query)
+                        .textFieldStyle(.plain).focused($focused)
+                    if !query.isEmpty {
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .accessibilityLabel("Clear search")
+                    }
+                }
+                .padding(9).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                .onAppear { focused = search }
+                if failed {
+                    Button("Couldn’t load Wispr calls. Retry") { retry += 1 }
+                } else if let calls {
+                    if calls.isEmpty {
+                        Text(query.isEmpty ? "No completed Wispr calls yet." : "No matching calls.").foregroundStyle(.secondary)
+                    } else {
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(Array(calls.enumerated()), id: \.element.id) { index, call in
+                                    if index == 0 || call.day != calls[index-1].day {
+                                        Text(call.day.formatted(.dateTime.weekday(.wide).month().day().year()))
+                                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(historyMint)
+                                            .padding(.top, index == 0 ? 2 : 16)
+                                    }
+                                    Button { focused = false; selected = call } label: {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 5) {
+                                                Text(verbatim: call.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                                                Text(verbatim: call.metadata).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                                                if !call.takeaway.isEmpty {
+                                                    Text(verbatim: call.takeaway).lineLimit(1).foregroundStyle(.white.opacity(0.84))
+                                                }
+                                            }.frame(maxWidth: .infinity, alignment: .leading)
+                                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                                        }.padding(.vertical, 12).padding(.trailing, 10).contentShape(Rectangle())
+                                    }
+                                    Divider()
+                                }
+                            }
+                        }.id(query)
+                    }
+                } else { ProgressView().controlSize(.small) }
+            }
+        }
+        .task(id: "\(retry)-\(query)") {
+            failed = false
+            let term = query
+            do {
+                if !term.isEmpty { try await Task.sleep(for: .milliseconds(200)) }
+                let results: [PastCall] = try await MeetingComposerTransport.load("history", text: String(term.prefix(240)))
+                try Task.checkCancellation()
+                calls = results
+            } catch { if !Task.isCancelled { failed = true } }
+        }
+        .buttonStyle(.plain).font(.system(size: 14)).foregroundStyle(.white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct CallReview: View {
+    let call: PastCall
+    @State private var detail: PastDetail?
+    @State private var failed = false
+    @State private var retry = 0
+    @State private var transcript = false
+    @State private var filter = ""
+    @State private var draft = ""
+    @State private var recap = ""
+    @State private var turns: [Exchange] = []
+    @State private var request: Exchange?
+    @State private var failure = ""
+    @State private var showAll = false
+    private struct Exchange: Identifiable {
+        let id = UUID()
+        let question: String
+        var reply = ""
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let detail {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 12) {
+                            Text(verbatim: call.title).font(.system(size: 19, weight: .semibold)).id("top")
+                            Text(verbatim: call.start.formatted(date: .abbreviated, time: .omitted) + "  ·  " + call.metadata)
+                                .foregroundStyle(.secondary).font(.system(size: 12))
+                            if !failure.isEmpty { Text(failure).foregroundStyle(.orange) }
+                            if let current = request, !current.question.isEmpty {
+                                exchange(current)
+                            }
+                            if let latest = turns.last { exchange(latest) }
+                            if turns.count > 1 {
+                                DisclosureGroup("Earlier questions") {
+                                    ForEach(turns.dropLast().reversed()) { exchange($0) }
+                                }
+                            }
+                            if !recap.isEmpty { notes(recap) }
+                            if request?.question == "" && recap.isEmpty { Text("Finding decisions and next steps…").foregroundStyle(.secondary) }
+                            if recap.isEmpty && request == nil {
+                                Button { request = Exchange(question: "") } label: {
+                                    Label("Get decisions, action items and timeline", systemImage: "sparkles")
+                                        .font(.system(size: 13, weight: .medium)).foregroundStyle(historyMint)
+                                }
+                            }
+                            if !detail.summary.isEmpty {
+                                Text("Wispr summary").font(.headline).foregroundStyle(historyMint)
+                                let summary = detail.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+                                notes(showAll ? summary : String(summary.prefix(450)))
+                                if summary.count > 450 {
+                                    Button(showAll ? "Show less" : "Full summary") { showAll.toggle() }.foregroundStyle(historyMint)
+                                }
+                            }
+                            Divider()
+                            if detail.lines.isEmpty { Text("Transcript unavailable").foregroundStyle(.secondary) }
+                            else {
+                                Button { transcript.toggle() } label: {
+                                    Label("Transcript", systemImage: transcript ? "chevron.down" : "chevron.right")
+                                        .font(.headline).foregroundStyle(historyMint)
+                                }.id("transcript")
+                                if transcript { transcriptRows(detail) }
+                            }
+                        }.padding(.trailing, 10).padding(.bottom, 12)
+                    }
+                    .onChange(of: request?.id) { _, value in if value != nil { proxy.scrollTo("top", anchor: .top) } }
+                    .onChange(of: transcript) { _, open in if open { proxy.scrollTo("transcript", anchor: .top) } }
+                }
+                HStack {
+                    TextField("Ask AI about this call", text: $draft).textFieldStyle(.plain).onSubmit(ask)
+                    if request != nil {
+                        Button { if request?.question == "" { recap = "" }; request = nil } label: { Image(systemName: "stop.circle") }.accessibilityLabel("Stop")
+                    } else {
+                        Button(action: ask) { Image(systemName: "arrow.up.circle.fill").font(.title2).foregroundStyle(historyMint) }
+                            .accessibilityLabel("Ask AI").disabled(clean.isEmpty || clean.utf16.count > 2000)
+                    }
+                }.padding(9).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+                if clean.utf16.count > 2000 { Text("Shorten your question to 2,000 characters.").font(.caption) }
+            } else if failed {
+                Button("Call unavailable. Retry") { retry += 1 }
+            } else { ProgressView().controlSize(.small) }
+        }
+        .task(id: retry) {
+            failed = false
+            do { detail = try await MeetingComposerTransport.load("detail", session: call.id) }
+            catch { if !Task.isCancelled { failed = true } }
+        }
+        .task(id: request?.id) { await respond() }
+    }
+
+    private var clean: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private func ask() {
+        guard request == nil, !clean.isEmpty, clean.utf16.count <= 2000 else { return }
+        request = Exchange(question: clean)
+        draft = ""
+    }
+
+    @MainActor private func respond() async {
+        guard var current = request else { return }
+        failure = ""
+        let breakdown = current.question.isEmpty
+        let previous = turns.suffix(3).map { "Q: \($0.question)\nA: \($0.reply)" }.joined(separator: "\n")
+        let prompt = previous.isEmpty ? current.question : "Earlier turns:\n\(previous.suffix(2200))\nCurrent question: \(current.question)"
+        do {
+            try await MeetingComposerTransport.stream(session: call.id, mode: breakdown ? "recap" : "pastAsk", text: prompt) { delta in
+                guard request?.id == current.id else { return }
+                current.reply += delta
+                if breakdown { recap = current.reply } else { request = current }
+            }
+            try Task.checkCancellation()
+            guard request?.id == current.id else { return }
+            if !breakdown { turns.append(current) }
+        } catch {
+            guard !Task.isCancelled, request?.id == current.id else { return }
+            if breakdown { recap = "" } else if draft.isEmpty { draft = current.question }
+            failure = "Couldn’t finish. Try again."
+        }
+        request = nil
+    }
+
+    private func exchange(_ item: Exchange) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(verbatim: item.question).font(.system(size: 13, weight: .medium)).foregroundStyle(historyMint)
+            Text(verbatim: item.reply.isEmpty ? "Thinking…" : item.reply).lineSpacing(4).textSelection(.enabled)
+        }
+    }
+
+    private func notes(_ value: String) -> some View {
+        Text(verbatim: value.replacingOccurrences(of: #"(?m)^#{1,6}\s+"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: "**", with: ""))
+            .lineSpacing(4).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+    }
+
+    @ViewBuilder private func transcriptRows(_ detail: PastDetail) -> some View {
+        TextField("Find a phrase or speaker", text: $filter).textFieldStyle(.roundedBorder)
+        let rows = detail.lines.enumerated().filter { _, row in
+            filter.isEmpty || row.text.localizedStandardContains(filter) || row.speaker.localizedStandardContains(filter)
+        }
+        if rows.isEmpty { Text("No matching lines").foregroundStyle(.secondary) }
+        ForEach(rows, id: \.offset) { _, row in
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: "\(row.time)   \(row.speaker)").font(.caption).foregroundStyle(historyMint)
+                Text(verbatim: row.text).lineSpacing(3).textSelection(.enabled)
+            }
+        }
     }
 }
