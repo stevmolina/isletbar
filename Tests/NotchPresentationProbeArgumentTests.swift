@@ -16,6 +16,13 @@ enum NotchPresentationProbeArgumentTests {
         }
         suite.expect(Probe.isRequested(by: [binary, "--media-layout", "--glass"]),
                      "--media-layout with --glass runs the presentation probe")
+        suite.expect(Probe.isRequested(by: [binary, "--preview-media-notch", "small"]),
+                     "the interactive preview bypasses ordinary app startup")
+        suite.expect(Probe.previewCamera("small") == CGSize(width: 180, height: 32)
+                     && Probe.previewCamera("large") == CGSize(width: 210, height: 38),
+                     "the two preview layouts reserve different camera areas")
+        suite.expect(Probe.previewCamera(nil) == nil && Probe.previewCamera("unknown") == nil,
+                     "missing or unknown profiles cannot silently select a layout")
         for launch in [[binary], [binary, "-featureAvailable.notch", "NO"], [binary, "--preview-notch-tour"]] {
             suite.expect(!Probe.isRequested(by: launch), "\(launch.dropFirst()) launches the app")
         }
