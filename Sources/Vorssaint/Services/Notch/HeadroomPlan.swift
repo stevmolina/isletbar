@@ -58,8 +58,8 @@ struct HeadroomPlan: Identifiable, Equatable {
     let windows: [Window]
     /// The window that decides: the longest one.
     let main: Window
-    /// A shorter quota that is spent, or projected past its allowance.
-    var shortWarning: Window?
+    /// A secondary quota that is spent, or projected past its allowance.
+    let shortWarning: Window?
     let status: Status
     let projected: Double?
     let runsOut: Date?
@@ -70,19 +70,21 @@ struct HeadroomPlan: Identifiable, Equatable {
     var unused: Double? { projected.map { max(0, 1 - $0) } }
 
     init?(id: String, provider: AgentProvider?, name: String, detail: String?, windows: [Window], now: Date, observedAt: Date? = nil) {
-        guard !windows.isEmpty else { return nil }
+        // Match Headroom's first longest quota, keeping same-duration
+        // model limits eligible for a separate warning.
+        guard let primary = windows.indices.max(by: {
+            (windows[$0].length ?? 0) < (windows[$1].length ?? 0)
+        }) else { return nil }
         self.id = id; self.provider = provider; self.name = name; self.detail = detail; self.windows = windows
-        // The longest window is the plan. A 5h session never replaces a week,
-        // and a week never replaces a month.
-        let main = windows.max { ($0.length ?? 0) < ($1.length ?? 0) } ?? windows[0]
+        let main = windows[primary]
         self.main = main
-        let warning = windows.filter { ($0.length ?? 0) < (main.length ?? 0) && $0.inDanger(now) }
-            .max { ($0.pace(now) ?? 0) < ($1.pace(now) ?? 0) }
+        // A cached reading must keep the same warning and countdown.
+        let at = min(observedAt ?? now, now)
+        let warning = windows.indices.filter { $0 != primary }
+            .map { windows[$0] }.filter { $0.inDanger(at) }
+            .max { ($0.pace(at) ?? 0) < ($1.pace(at) ?? 0) }
         self.shortWarning = warning
         projected = main.projected(now)
-        // Keep the predicted date fixed between readings. A past estimate
-        // is no longer a useful countdown, even if the pace is still high.
-        let at = min(observedAt ?? now, now)
         runsOut = [main.runsOut(at), warning?.runsOut(at)].compactMap { $0 }.filter { $0 > now }.min()
         if main.used >= 1 { status = .out }
         else if warning != nil || (projected ?? 0) > 1.05 { status = .hot }
@@ -99,7 +101,13 @@ struct HeadroomPlan: Identifiable, Equatable {
             let window = AgentLimitSupport.current(raw, at: now)
             let session = window.kind == .session
             let known: TimeInterval? = session ? 18_000 : window.kind == .weekly ? 604_800 : nil
-            let label = session ? "5h" : window.kind == .weekly ? "Weekly" : ""
+            let label: String
+            if session {
+                let minutes = window.minutes ?? 300
+                label = minutes.isMultiple(of: 60) ? "\(minutes / 60)h" : "\(minutes)m"
+            } else {
+                label = window.kind == .weekly ? "Weekly" : ""
+            }
             windows.append(Window(label: label, used: window.usedFraction,
                                   length: window.minutes.map { Double($0) * 60 } ?? known, resetsAt: window.resetsAt))
         }

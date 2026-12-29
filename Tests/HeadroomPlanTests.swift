@@ -50,6 +50,7 @@ enum HeadroomPlanTests {
         suite.expect(two.map(\.detail) == ["x", "y", nil], "accounts show only when a provider has two")
         suite.expect(HeadroomPlan.short("me@gmail.com") == "me" && HeadroomPlan.short("me@acme.com") == "Acme",
                      "an account reads as one word")
+        warningSelection(suite)
         readings(suite)
         tabs(suite)
     }
@@ -106,6 +107,30 @@ enum HeadroomPlanTests {
         let named = HeadroomPlan(raw, id: "codex", account: nil, now: now)
         suite.expect(named?.main.label == "Weekly" && named?.shortWarning?.label == "5h",
                      "a session limit is labeled 5h when it is the one in danger")
+    }
+
+    private static func warningSelection(_ suite: TestSuite) {
+        let weekly = window(0.2, elapsed: 0.5, label: "Weekly")
+        let tied = plan("Tied", [weekly, window(0.97, elapsed: 0.5, label: "Sonnet")])
+        suite.expect(tied.main == weekly && tied.shortWarning?.label == "Sonnet" && tied.status == .hot,
+                     "a separate model quota warns without replacing the weekly headline")
+        let windows = [window(0.8, days: 5.0 / 24, elapsed: 0.5, label: "5h"),
+                       window(0.6, elapsed: 0.4, label: "Weekly"),
+                       window(0.2, days: 30, elapsed: 0.5, label: "Monthly")]
+        func cached(_ seconds: Double) -> HeadroomPlan? {
+            HeadroomPlan(id: "cache", provider: nil, name: "Cache", detail: nil,
+                         windows: windows, now: now.addingTimeInterval(seconds), observedAt: now)
+        }
+        suite.expect(cached(900)?.shortWarning?.label == "5h", "time alone cannot switch the warning")
+        suite.expect(cached(900)?.runsOut == now.addingTimeInterval(2250), "the original countdown stays fixed")
+        suite.expect(cached(2300)?.runsOut == nil, "an expired countdown is hidden")
+        for (minutes, label) in [(60, "1h"), (90, "90m"), (300, "5h"), (720, "12h")] {
+            let limit = AgentLimitWindow(id: "session", kind: .session, minutes: minutes, scope: nil,
+                                         usedPercent: 80, resetsAt: now.addingTimeInterval(Double(minutes) * 30))
+            let limits = AgentLimits(provider: .codex, windows: [limit], observedAt: now, source: .account)
+            suite.expect(HeadroomPlan(limits, id: "c", account: nil, now: now)?.main.label == label,
+                         "session label matches its duration of \(minutes) minutes")
+        }
     }
 
     private static func tabs(_ suite: TestSuite) {
