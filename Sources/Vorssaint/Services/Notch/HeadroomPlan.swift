@@ -16,11 +16,9 @@ struct HeadroomPlan: Identifiable, Equatable {
         /// A shown pace never claims more than two and a half times the allowance.
         static let projectionCap = 2.5
 
-        var long: Bool { (length ?? 0) >= 86_400 }
-
         func elapsed(_ now: Date) -> Double? {
             guard let length, length > 0, let resetsAt, resetsAt > now else { return nil }
-            return min(1, max(0, 1 - resetsAt.timeIntervalSince(now) / length))
+            return min(1, max(0, (length - resetsAt.timeIntervalSince(now)) / length))
         }
 
         /// Share of the allowance this pace would use by the reset.
@@ -71,7 +69,7 @@ struct HeadroomPlan: Identifiable, Equatable {
     var usable: Double { 1 - (windows.map(\.used).max() ?? 0) }
     var unused: Double? { projected.map { max(0, 1 - $0) } }
 
-    init?(id: String, provider: AgentProvider?, name: String, detail: String?, windows: [Window], now: Date) {
+    init?(id: String, provider: AgentProvider?, name: String, detail: String?, windows: [Window], now: Date, observedAt: Date? = nil) {
         guard !windows.isEmpty else { return nil }
         self.id = id; self.provider = provider; self.name = name; self.detail = detail; self.windows = windows
         // The longest window is the plan. A 5h session never replaces a week,
@@ -82,10 +80,13 @@ struct HeadroomPlan: Identifiable, Equatable {
             .max { ($0.pace(now) ?? 0) < ($1.pace(now) ?? 0) }
         self.shortWarning = warning
         projected = main.projected(now)
-        runsOut = [main.runsOut(now), warning?.runsOut(now)].compactMap { $0 }.min()
-        let shortHot = (warning?.pace(now) ?? 0) > 1.05
-        if main.used >= 0.97 { status = .out }
-        else if runsOut != nil || shortHot { status = .hot }
+        // Keep the predicted date fixed between readings. A past estimate
+        // is no longer a useful countdown, even if the pace is still high.
+        let at = min(observedAt ?? now, now)
+        runsOut = [main.runsOut(at), warning?.runsOut(at)].compactMap { $0 }.filter { $0 > now }.min()
+        if main.used >= 1 { status = .out }
+        else if warning != nil || (projected ?? 0) > 1.05 { status = .hot }
+        else if let elapsed = main.elapsed(now), elapsed < Window.warmup { status = .early }
         else if main.used < 0.005 { status = .untouched }
         else if let projected { status = projected < 0.7 ? .spare : .steady }
         else { status = .early }
@@ -103,14 +104,15 @@ struct HeadroomPlan: Identifiable, Equatable {
                                   length: window.minutes.map { Double($0) * 60 } ?? known, resetsAt: window.resetsAt))
         }
         self.init(id: id, provider: limits.provider, name: limits.provider.displayName,
-                  detail: Self.short(account), windows: windows, now: now)
+                  detail: Self.short(account), windows: windows, now: now, observedAt: limits.observedAt)
     }
 
     /// An online reading's window, from the name it goes by.
     static func length(_ label: String) -> TimeInterval? {
         let raw = label.lowercased()
-        if raw.contains("5h") || raw.contains("session") { return 18_000 }
-        if raw.contains("week") { return 604_800 }
+        if raw.contains("5h") || raw.contains("5 hour") || raw.contains("session") { return 18_000 }
+        if raw.contains("day") || raw == "24h" { return 86_400 }
+        if raw.contains("week") || ["opus", "sonnet", "fable"].contains(raw) { return 604_800 }
         return raw.contains("month") ? 2_592_000 : nil
     }
 

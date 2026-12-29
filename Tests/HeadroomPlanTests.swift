@@ -89,6 +89,14 @@ enum HeadroomPlanTests {
         suite.expectClose(grok.projected ?? 0, 0.20 / 0.42, "Grok's pace is what it has used over the time gone", tol: 0.001)
         suite.expect(HeadroomPlan.pick([grok, codex, gemini])?.name == "Grok", "the calm plan is the one to use next")
 
+        let late = plan("Late", [window(0.99, days: 5.0 / 24, elapsed: 0.98, label: "5h"),
+                                 window(0.20, elapsed: 0.42, label: "Weekly")])
+        suite.expect(late.status == .hot && late.shortWarning?.label == "5h" && HeadroomPlan.pick([late]) == nil,
+                     "a nearly spent session warns even when it will reset before running out")
+        let cached = HeadroomPlan(id: "cached", provider: nil, name: "Cached", detail: nil,
+                                  windows: codex.windows, now: now.addingTimeInterval(300), observedAt: now)
+        suite.expect(cached?.runsOut == codex.runsOut, "a cached reading keeps the same runout date")
+        suite.expectClose(window(0.15, elapsed: 0.10).projected(now) ?? 0, 1.5, "the forecast starts at exactly ten percent")
         let raw = AgentLimits(provider: .codex, windows: [
             AgentLimitWindow(id: "5h", kind: .session, minutes: 300, scope: nil, usedPercent: 99.09,
                              resetsAt: now.addingTimeInterval(fiveHours * 0.5)),
