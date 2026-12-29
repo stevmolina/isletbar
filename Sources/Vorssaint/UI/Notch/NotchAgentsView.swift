@@ -161,7 +161,9 @@ struct NotchAgentsView: View {
         } else if providers.contains(.codex), let limits = usage.snapshot.limits[.codex] {
             plans.append(HeadroomPlan(limits, id: HeadroomPlan.id(.codex), account: nil, now: now))
         }
-        plans += readings.pageCards.map { HeadroomPlan($0, now: now) }
+        plans += readings.pageCards.map { card in
+            HeadroomPlan(card, now: now, observedAt: readings.readAt[ProviderSnapshot.key(card)])
+        }
         return HeadroomPlan.ranked(plans.compactMap { $0 })
     }
 

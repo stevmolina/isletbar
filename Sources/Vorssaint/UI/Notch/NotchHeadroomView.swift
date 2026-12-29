@@ -13,7 +13,7 @@ extension HeadroomPlan {
         "local|" + provider.rawValue + "|" + (account ?? "")
     }
 
-    init?(_ reading: ProviderUsage, now: Date) {
+    init?(_ reading: ProviderUsage, now: Date, observedAt: Date? = nil) {
         let windows = reading.metrics.map { metric -> Window in
             // A window that renewed after the reading starts full again.
             let renewed = metric.resetsAt.map { $0 <= now } ?? false
@@ -23,7 +23,7 @@ extension HeadroomPlan {
         let group = reading.account?.label?.replacingOccurrences(of: " models", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: " and ", with: "/")
         self.init(id: ProviderSnapshot.key(reading), provider: AgentProvider(rawValue: reading.provider.lowercased()),
-                  name: reading.provider, detail: group ?? Self.short(reading.email), windows: windows, now: now)
+                  name: reading.provider, detail: group ?? Self.short(reading.email), windows: windows, now: now, observedAt: observedAt)
     }
 
     static func tint(_ name: String) -> Color {
@@ -56,6 +56,10 @@ extension HeadroomPlan {
     }
 
     func verdict(_ now: Date, locale: Locale) -> String {
+        if let warning = shortWarning, status != .out {
+            let label = warning.label.isEmpty ? "Session" : warning.label
+            return label + " " + AgentFormat.percent(1 - warning.used, locale: locale) + " left"
+        }
         switch status {
         case .out: return main.resetsAt.map { "Back " + Self.day($0, now: now, locale: locale) } ?? "Used up"
         case .hot: return runsOut.map { "Runs out " + Self.day($0, now: now, locale: locale) } ?? "Too fast"
@@ -133,7 +137,7 @@ struct HeadroomTabBar: View {
                     HeadroomMark(plan: pick, size: 11)
                     Text("Use \(pick.fullName) next").font(.system(size: 11, weight: .semibold))
                     ViewThatFits(in: .horizontal) {
-                        Text(AgentFormat.percent(pick.left) + " left").font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
+                        Text(AgentFormat.percent(pick.usable) + " left now").font(.system(size: 11)).foregroundStyle(.secondary).fixedSize()
                         EmptyView()
                     }
                 }
@@ -162,7 +166,7 @@ struct HeadroomAdviceCard: View {
                 if pick != nil, hot != nil { Rectangle().fill(.white.opacity(0.1)).frame(width: 1, height: 34) }
                 if let hot { half(hot, title: "Ease off \(hot.fullName)", line: hotLine(hot)) }
                 if pick == nil, hot == nil {
-                    Text(plans.isEmpty ? "No limits read yet." : "Every plan is used up. The first reset is the next one to use.")
+                    Text(plans.isEmpty ? "No limits read yet." : "No plan has enough room to recommend right now.")
                         .font(.system(size: 10.5)).foregroundStyle(.secondary)
                 }
             }
@@ -174,7 +178,7 @@ struct HeadroomAdviceCard: View {
     private func half(_ plan: HeadroomPlan, title: String, line: String) -> some View {
         HStack(spacing: 10) {
             ZStack {
-                NotchAgentRing(value: plan.left, tint: plan.tint, lineWidth: 3)
+                NotchAgentRing(value: plan.usable, tint: plan.tint, lineWidth: 3)
                 HeadroomMark(plan: plan, size: 13)
             }
             .frame(width: 36, height: 36)
@@ -190,14 +194,14 @@ struct HeadroomAdviceCard: View {
     }
 
     private func pickLine(_ plan: HeadroomPlan) -> String {
-        let left = AgentFormat.percent(plan.left) + " left"
+        let left = AgentFormat.percent(plan.usable) + " left now"
         guard plan.status == .spare, let unused = plan.unused else { return left }
         return left + ", " + AgentFormat.percent(unused) + " would go unused"
     }
 
     private func hotLine(_ plan: HeadroomPlan) -> String {
         let verdict = plan.verdict(now, locale: locale)
-        return plan.main.resetsAt.map { verdict + ", resets " + HeadroomPlan.day($0, now: now, locale: locale) } ?? verdict
+        return (plan.shortWarning ?? plan.main).resetsAt.map { verdict + ", resets " + HeadroomPlan.day($0, now: now, locale: locale) } ?? verdict
     }
 }
 
@@ -208,7 +212,10 @@ struct HeadroomForecastCard: View {
     let now: Date
     @Environment(\.locale) private var locale
     /// The tallest column, as a share of the allowance.
-    private let top = 1.5
+    private var top: Double {
+        let highest = plans.compactMap(\.projected).max() ?? 0
+        return max(1.4, ceil((highest * 100 + 15) / 10) / 10)
+    }
 
     var body: some View {
         NotchAgentCardChrome {
@@ -226,6 +233,9 @@ struct HeadroomForecastCard: View {
 
     private func column(_ plan: HeadroomPlan) -> some View {
         let verdict = plan.verdict(now, locale: locale)
+        let quota = plan.main.label.isEmpty ? "Main quota" : plan.main.label
+        let forecast = plan.projected.map { ", projected " + String(format: "%.0f%%", $0 * 100) } ?? ""
+        let summary = quota + " " + AgentFormat.percent(plan.main.used) + " used" + forecast + " · " + verdict
         return VStack(spacing: 4) {
             bar(plan)
             HStack(spacing: 3) {
@@ -238,10 +248,10 @@ struct HeadroomForecastCard: View {
         }
         .lineLimit(1).minimumScaleFactor(0.7)
         .frame(maxWidth: .infinity)
-        .help(plan.fullName + " · " + AgentFormat.percent(plan.main.used) + " used · " + verdict)
+        .help(plan.fullName + " · " + summary)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(plan.fullName)
-        .accessibilityValue(AgentFormat.percent(plan.main.used) + " used, " + verdict)
+        .accessibilityValue(summary)
     }
 
     private func bar(_ plan: HeadroomPlan) -> some View {

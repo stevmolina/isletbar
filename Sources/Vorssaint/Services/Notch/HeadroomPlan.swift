@@ -11,25 +11,39 @@ struct HeadroomPlan: Identifiable, Equatable {
         let length: TimeInterval?
         let resetsAt: Date?
 
-        var long: Bool { (length ?? 0) >= 86_400 }
+        /// Forecasts stay quiet until this share of the window has passed.
+        static let warmup = 0.10
+        /// A shown pace never claims more than two and a half times the allowance.
+        static let projectionCap = 2.5
 
         func elapsed(_ now: Date) -> Double? {
             guard let length, length > 0, let resetsAt, resetsAt > now else { return nil }
-            return min(1, max(0, 1 - resetsAt.timeIntervalSince(now) / length))
+            return min(1, max(0, (length - resetsAt.timeIntervalSince(now)) / length))
         }
 
-        /// The share used by the reset if the pace holds. The first hours of
-        /// a window say nothing yet.
+        /// Share of the allowance this pace would use by the reset.
+        /// Nil during the first tenth of the window. The number stops at 2.5.
         func projected(_ now: Date) -> Double? {
-            guard let elapsed = elapsed(now), elapsed >= 0.05 else { return nil }
-            return used / elapsed
+            pace(now).map { min(Self.projectionCap, $0) }
         }
 
         /// When the allowance ends, if that comes before the reset.
+        /// The date uses the real pace, so the 2.5 cap cannot move it.
         func runsOut(_ now: Date) -> Date? {
-            guard let length, used > 0, used < 1, let elapsed = elapsed(now),
-                  let projected = projected(now), projected > 1.05 else { return nil }
-            return now.addingTimeInterval((1 - used) * elapsed * length / used)
+            guard let length, used > 0, used < 1, let pace = pace(now), pace > 1.05 else { return nil }
+            return now.addingTimeInterval((1 - used) * length / pace)
+        }
+
+        /// Uncapped pace: share used divided by share of the window elapsed.
+        fileprivate func pace(_ now: Date) -> Double? {
+            guard let elapsed = elapsed(now), elapsed >= Self.warmup else { return nil }
+            return used / elapsed
+        }
+
+        /// Already spent, or heading past the allowance.
+        fileprivate func inDanger(_ now: Date) -> Bool {
+            if used >= 0.97 { return true }
+            return (pace(now) ?? 0) > 1.05
         }
     }
 
@@ -42,8 +56,10 @@ struct HeadroomPlan: Identifiable, Equatable {
     /// Which account or quota group, when the provider has more than one.
     var detail: String?
     let windows: [Window]
-    /// The window that decides: the one that ends first, or the longest.
+    /// The window that decides: the longest one.
     let main: Window
+    /// A secondary quota that is spent, or projected past its allowance.
+    let shortWarning: Window?
     let status: Status
     let projected: Double?
     let runsOut: Date?
@@ -53,21 +69,26 @@ struct HeadroomPlan: Identifiable, Equatable {
     var usable: Double { 1 - (windows.map(\.used).max() ?? 0) }
     var unused: Double? { projected.map { max(0, 1 - $0) } }
 
-    init?(id: String, provider: AgentProvider?, name: String, detail: String?, windows: [Window], now: Date) {
-        guard !windows.isEmpty else { return nil }
+    init?(id: String, provider: AgentProvider?, name: String, detail: String?, windows: [Window], now: Date, observedAt: Date? = nil) {
+        // Match Headroom's first longest quota, keeping same-duration
+        // model limits eligible for a separate warning.
+        guard let primary = windows.indices.max(by: {
+            (windows[$0].length ?? 0) < (windows[$1].length ?? 0)
+        }) else { return nil }
         self.id = id; self.provider = provider; self.name = name; self.detail = detail; self.windows = windows
-        // Sessions renew within hours, so they never decide while a longer window is known.
-        let long = windows.filter(\.long)
-        let deciding = long.isEmpty ? windows : long
-        let ending = deciding.filter { $0.runsOut(now) != nil }
-            .min { ($0.runsOut(now) ?? .distantFuture) < ($1.runsOut(now) ?? .distantFuture) }
-        let main = deciding.first { $0.used >= 0.97 } ?? ending
-            ?? deciding.max { ($0.length ?? 0) < ($1.length ?? 0) } ?? windows[0]
+        let main = windows[primary]
         self.main = main
+        // A cached reading must keep the same warning and countdown.
+        let at = min(observedAt ?? now, now)
+        let warning = windows.indices.filter { $0 != primary }
+            .map { windows[$0] }.filter { $0.inDanger(at) }
+            .max { ($0.pace(at) ?? 0) < ($1.pace(at) ?? 0) }
+        self.shortWarning = warning
         projected = main.projected(now)
-        runsOut = main.runsOut(now)
-        if main.used >= 0.97 { status = .out }
-        else if runsOut != nil { status = .hot }
+        runsOut = [main.runsOut(at), warning?.runsOut(at)].compactMap { $0 }.filter { $0 > now }.min()
+        if main.used >= 1 { status = .out }
+        else if warning != nil || (projected ?? 0) > 1.05 { status = .hot }
+        else if let elapsed = main.elapsed(now), elapsed < Window.warmup { status = .early }
         else if main.used < 0.005 { status = .untouched }
         else if let projected { status = projected < 0.7 ? .spare : .steady }
         else { status = .early }
@@ -80,18 +101,26 @@ struct HeadroomPlan: Identifiable, Equatable {
             let window = AgentLimitSupport.current(raw, at: now)
             let session = window.kind == .session
             let known: TimeInterval? = session ? 18_000 : window.kind == .weekly ? 604_800 : nil
-            windows.append(Window(label: "", used: window.usedFraction,
+            let label: String
+            if session {
+                let minutes = window.minutes ?? 300
+                label = minutes.isMultiple(of: 60) ? "\(minutes / 60)h" : "\(minutes)m"
+            } else {
+                label = window.kind == .weekly ? "Weekly" : ""
+            }
+            windows.append(Window(label: label, used: window.usedFraction,
                                   length: window.minutes.map { Double($0) * 60 } ?? known, resetsAt: window.resetsAt))
         }
         self.init(id: id, provider: limits.provider, name: limits.provider.displayName,
-                  detail: Self.short(account), windows: windows, now: now)
+                  detail: Self.short(account), windows: windows, now: now, observedAt: limits.observedAt)
     }
 
     /// An online reading's window, from the name it goes by.
     static func length(_ label: String) -> TimeInterval? {
         let raw = label.lowercased()
-        if raw.contains("5h") || raw.contains("session") { return 18_000 }
-        if raw.contains("week") { return 604_800 }
+        if raw.contains("5h") || raw.contains("5 hour") || raw.contains("session") { return 18_000 }
+        if raw.contains("day") || raw == "24h" { return 86_400 }
+        if raw.contains("week") || ["opus", "sonnet", "fable"].contains(raw) { return 604_800 }
         return raw.contains("month") ? 2_592_000 : nil
     }
 
