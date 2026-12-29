@@ -13,7 +13,7 @@ final class ProviderReadings: ObservableObject {
     @Published private(set) var loadingReport = false
     private var limitsTask: Task<Void, Never>?
     private var reportTask: Task<Void, Never>?
-    private var readAt: [String: Date] = [:]
+    private(set) var readAt: [String: Date] = [:]
     private var limitsAsked = Date.distantPast
     private var reportAsked = Date.distantPast
 

@@ -13,7 +13,7 @@ extension HeadroomPlan {
         "local|" + provider.rawValue + "|" + (account ?? "")
     }
 
-    init?(_ reading: ProviderUsage, now: Date) {
+    init?(_ reading: ProviderUsage, now: Date, observedAt: Date? = nil) {
         let windows = reading.metrics.map { metric -> Window in
             // A window that renewed after the reading starts full again.
             let renewed = metric.resetsAt.map { $0 <= now } ?? false
@@ -23,7 +23,7 @@ extension HeadroomPlan {
         let group = reading.account?.label?.replacingOccurrences(of: " models", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: " and ", with: "/")
         self.init(id: ProviderSnapshot.key(reading), provider: AgentProvider(rawValue: reading.provider.lowercased()),
-                  name: reading.provider, detail: group ?? Self.short(reading.email), windows: windows, now: now)
+                  name: reading.provider, detail: group ?? Self.short(reading.email), windows: windows, now: now, observedAt: observedAt)
     }
 
     static func tint(_ name: String) -> Color {
@@ -58,7 +58,7 @@ extension HeadroomPlan {
     func verdict(_ now: Date, locale: Locale) -> String {
         if let warning = shortWarning, status != .out {
             let label = warning.label.isEmpty ? "Session" : warning.label
-            return label + " " + AgentFormat.percent(1 - warning.used) + " left"
+            return label + " " + AgentFormat.percent(1 - warning.used, locale: locale) + " left"
         }
         switch status {
         case .out: return main.resetsAt.map { "Back " + Self.day($0, now: now, locale: locale) } ?? "Used up"
