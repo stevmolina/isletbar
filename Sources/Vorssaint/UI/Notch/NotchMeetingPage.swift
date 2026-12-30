@@ -3,6 +3,9 @@
 
 import SwiftUI
 
+private let meetingIce = Color(red: 147 / 255, green: 185 / 255, blue: 239 / 255)
+private let meetingQuestion = Color(white: 0.66)
+
 struct NotchMeetingPage: View {
     let size: CGSize
     let meeting: CallCoachMeeting
@@ -11,7 +14,6 @@ struct NotchMeetingPage: View {
     let hidesFromCaptures: Bool
     let address: String
 
-    private let mint = Color(red: 0.53, green: 0.96, blue: 0.79)
     private let secondary = Color.white.opacity(0.68)
     private let topAnchor = "meeting-live"
 
@@ -34,7 +36,7 @@ struct NotchMeetingPage: View {
     @ViewBuilder private func livePage(_ model: MeetingComposerModel?) -> some View {
         let content = NotchMeetingContent(meeting: meeting, showsAdvice: connection == .connected && isLive && !meeting.status.isError)
         ScrollViewReader { proxy in
-            VStack(alignment: .leading, spacing: size.height < 220 ? 4 : 9) {
+            VStack(alignment: .leading, spacing: size.height <= 220 ? 4 : 9) {
                 let inChat = model?.inChat == true
                 statusRow(showsBackButton: inChat || (isLive && content.hasContent), inChat: inChat) {
                     if inChat {
@@ -46,7 +48,7 @@ struct NotchMeetingPage: View {
                     }
                 }
                 if let model, inChat {
-                    MeetingChat(turns: model.turns, mint: mint)
+                    MeetingChat(turns: model.turns, compact: size.height <= 220)
                 } else {
                     ScrollView {
                         Color.clear.frame(height: 1).id(topAnchor)
@@ -96,10 +98,10 @@ struct NotchMeetingPage: View {
                         Image(systemName: symbol).fixedSize()
                     }
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(mint)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 4)
-                    .background(mint.opacity(0.12), in: Capsule())
+                    .foregroundStyle(secondary)
+                    .padding(.horizontal, 5)
+                    .frame(minHeight: 22)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(inChat ? "Back to live" : "Scroll to latest")
@@ -119,7 +121,7 @@ struct NotchMeetingPage: View {
     }
 
     private func meetingContent(_ content: NotchMeetingContent) -> some View {
-        VStack(alignment: .leading, spacing: size.height < 220 ? 12 : 20) {
+        VStack(alignment: .leading, spacing: size.height <= 220 ? 10 : 16) {
             if connection == .connected && meeting.status.isError {
                 Label {
                     fullText(NotchMeetingContent.nonempty(meeting.status.problem) ?? "The call coach hit a problem. Run coach doctor.")
@@ -131,7 +133,7 @@ struct NotchMeetingPage: View {
             }
             if let topic = content.topic {
                 fullText(topic)
-                    .font(.system(size: size.width < 340 ? 18 : 23, weight: .semibold))
+                    .font(.system(size: size.width < 340 ? 16 : 18, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
             }
             let urgent = content.advice.map { ["answer", "warn", "correction"].contains($0.kind) } ?? false
@@ -191,20 +193,16 @@ struct NotchMeetingPage: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(card.kind == "warn" ? "Watch out" : card.kind == "correction" ? "Correction" : "What to say")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(mint)
+                    .foregroundStyle(NotchMeetingKinds.cardColor(card.kind))
                     .accessibilityAddTraits(.isHeader)
             }
             fullText(NotchMeetingContent.cardText(card) ?? "")
-                .font(.system(size: size.width < 340 ? 16 : 19, weight: .semibold))
+                .font(.system(size: size.width < 340 ? 14 : 15, weight: .medium))
         }
-        .padding(.horizontal, size.width < 340 ? 12 : 17)
-        .padding(.vertical, 15)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(mint.opacity(0.09), in: RoundedRectangle(cornerRadius: 15))
-        .overlay {
-            RoundedRectangle(cornerRadius: 15).strokeBorder(mint.opacity(0.18))
-                .allowsHitTesting(false)
-        }
+        .background(.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 11))
     }
 
     private func cardKind(_ card: CallCoachCard) -> some View {
@@ -221,7 +219,7 @@ struct NotchMeetingPage: View {
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(point.kind == "risk" ? Color.orange : secondary)
                         .frame(width: size.width < 370 ? 70 : 83, alignment: .leading)
-                    fullText(point.text).font(.system(size: 16))
+                    fullText(point.text).font(.system(size: 14))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -317,7 +315,7 @@ struct NotchMeetingPage: View {
     private var connectionColor: Color {
         switch connection {
         case .connected where meeting.status.isError: return .orange
-        case .connected where isLive: return mint
+        case .connected where isLive: return meetingIce
         case .connecting, .reconnecting: return .yellow
         default: return .gray
         }
@@ -444,30 +442,19 @@ enum NotchMeetingKinds {
 
     static func cardColor(_ kind: String) -> Color {
         switch kind {
-        case "answer": return Color(red: 0.45, green: 0.72, blue: 1)
-        case CallCoachCard.ask: return Color(red: 0.4, green: 0.85, blue: 0.8)
         case CallCoachCard.warn: return .orange
-        case CallCoachCard.nextStep: return Color(red: 0.5, green: 0.85, blue: 0.5)
-        case CallCoachCard.correction: return Color(red: 1, green: 0.45, blue: 0.4)
-        default: return .gray
+        case CallCoachCard.correction: return .red
+        default: return meetingIce
         }
     }
 
     static func pointColor(_ kind: String) -> Color {
-        switch kind.lowercased() {
-        case CallCoachPoint.decided: return Color(red: 0.42, green: 0.86, blue: 0.5)
-        case CallCoachPoint.asked: return Color(red: 0.45, green: 0.75, blue: 1)
-        case CallCoachPoint.open: return Color(red: 1, green: 0.85, blue: 0.35)
-        case CallCoachPoint.risk: return Color(red: 1, green: 0.5, blue: 0.42)
-        case CallCoachPoint.owe: return Color(red: 0.8, green: 0.6, blue: 1)
-        case CallCoachPoint.number: return Color(red: 0.4, green: 0.88, blue: 0.85)
-        default: return Color(white: 0.7)
-        }
+        kind.lowercased() == CallCoachPoint.risk ? .orange : meetingIce
     }
 }
 
 /// One chip of the row under the closed island: a symbol and a name, white
-/// when chosen. The Meeting chip adds a green dot while a call is live.
+/// when chosen. The Meeting chip adds an ice-blue dot while a call is live.
 struct NotchActivityChipLabel: View {
     let symbol: String
     let title: String
@@ -477,7 +464,7 @@ struct NotchActivityChipLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             if live {
-                Circle().fill(Color.green).frame(width: 6, height: 6)
+                Circle().fill(meetingIce).frame(width: 6, height: 6)
             }
             Image(systemName: symbol)
             Text(title).lineLimit(1).minimumScaleFactor(0.8)
@@ -510,8 +497,6 @@ struct MeetingComposer: View {
     @ObservedObject private var model: MeetingComposerModel
     @FocusState private var fieldFocused: Bool
 
-    private let mint = Color(red: 0.53, green: 0.96, blue: 0.79)
-
     fileprivate init(model: MeetingComposerModel) {
         self.model = model
     }
@@ -525,17 +510,16 @@ struct MeetingComposer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
-                HStack(spacing: 1) {
+                HStack(spacing: 12) {
                     modeButton(.ask, title: "Ask AI")
                     modeButton(.thought, title: "Add thought")
                 }
-                .padding(2)
-                .background(.white.opacity(0.06), in: Capsule())
+                .padding(.leading, 3)
                 Spacer(minLength: 0)
 
                 if let feedback = model.feedback {
                     Text(verbatim: feedback)
-                        .foregroundStyle(model.failed ? Color.orange : mint)
+                        .foregroundStyle(model.failed ? Color.orange : meetingIce)
                         .lineLimit(1)
                         .help(feedback)
                 }
@@ -553,7 +537,7 @@ struct MeetingComposer: View {
                             Label("Chat", systemImage: "bubble.left").fixedSize()
                             Image(systemName: "bubble.left")
                         }
-                            .foregroundStyle(mint)
+                            .foregroundStyle(meetingIce)
                             .padding(.horizontal, 6)
                             .frame(height: 20)
                             .contentShape(Rectangle())
@@ -590,27 +574,25 @@ struct MeetingComposer: View {
                 Button(action: model.submit) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 10, weight: .semibold))
-                        .frame(width: 18, height: 18)
-                        .background(mint.opacity(0.16), in: Circle())
-                        .foregroundStyle(mint)
+                        .frame(width: 22, height: 22)
+                        .background(model.canSubmit ? meetingIce : Color(white: 0.28), in: Circle())
+                        .foregroundStyle(model.canSubmit ? Color.black : Color.white.opacity(0.75))
                 }
                 .buttonStyle(.plain)
                 .disabled(!model.canSubmit)
-                .opacity(model.canSubmit ? 1 : 0.45)
                 .accessibilityLabel("Send private message")
             }
-            .padding(.horizontal, 7)
-            .frame(height: 31)
-            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+            .padding(.leading, 12)
+            .padding(.trailing, 7)
+            .frame(height: 36)
+            .background(Color(white: 0.086), in: RoundedRectangle(cornerRadius: 12))
             .overlay {
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(mint.opacity(fieldFocused ? 0.6 : 0.12))
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(fieldFocused ? meetingIce.opacity(0.65) : Color.white.opacity(0.08))
                     .allowsHitTesting(false)
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(.black, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.vertical, 2)
         .foregroundStyle(.white)
         .background {
             Button("Focus private input") { fieldFocused = !model.ended }
@@ -631,11 +613,14 @@ struct MeetingComposer: View {
             model.mode = mode
             fieldFocused = !model.ended
         } label: {
-            Text(title)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .foregroundStyle(selected ? mint : .white.opacity(0.68))
-                .background(selected ? mint.opacity(0.14) : Color.clear, in: Capsule())
+            HStack(spacing: 4) {
+                if mode == .ask { Image(systemName: "sparkles").accessibilityHidden(true) }
+                Text(title).lineLimit(1)
+            }
+            .font(.system(size: 12, weight: selected ? .semibold : .regular))
+            .foregroundStyle(selected ? meetingIce : .white.opacity(0.65))
+            .frame(minHeight: 22)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(model.sending)
@@ -645,17 +630,20 @@ struct MeetingComposer: View {
 
 private struct MeetingChat: View {
     let turns: [MeetingComposerModel.Turn]
-    let mint: Color
+    let compact: Bool
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
+                LazyVStack(alignment: .leading, spacing: compact ? 9 : 14) {
                     ForEach(turns) { turn in
-                        VStack(alignment: .leading, spacing: 3) {
+                        VStack(alignment: .leading, spacing: 5) {
                             Text(verbatim: turn.question)
-                                .foregroundStyle(mint)
+                                .font(.system(size: 13))
+                                .foregroundStyle(meetingQuestion)
                             Text(verbatim: turn.reply.isEmpty ? "Thinking…" : turn.reply)
+                                .lineSpacing(2)
+                                .foregroundStyle(Color(white: 0.94))
                                 .textSelection(.enabled)
                         }
                         .fixedSize(horizontal: false, vertical: true)
@@ -664,7 +652,8 @@ private struct MeetingChat: View {
                 }
                 .font(.system(size: 14))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
+                .padding(.vertical, compact ? 2 : 4)
+                .padding(.trailing, 10)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onChange(of: turns.last, initial: true) { _, _ in
@@ -942,8 +931,6 @@ private struct PastDetail: Decodable {
     }
 }
 
-private let historyMint = Color(red: 0.53, green: 0.96, blue: 0.79)
-
 private struct CallHistory: View {
     let search: Bool
     let close: () -> Void
@@ -961,7 +948,7 @@ private struct CallHistory: View {
                     if selected != nil { selected = nil; retry += 1 } else { close() }
                 } label: {
                     Label(selected == nil ? "Meeting" : "Call history", systemImage: "chevron.left")
-                }.foregroundStyle(historyMint)
+                }.foregroundStyle(meetingIce)
                 Spacer()
                 if selected != nil {
                     Button("Back to Meeting", action: close)
@@ -994,7 +981,7 @@ private struct CallHistory: View {
                                 ForEach(Array(calls.enumerated()), id: \.element.id) { index, call in
                                     if index == 0 || call.day != calls[index-1].day {
                                         Text(call.day.formatted(.dateTime.weekday(.wide).month().day().year()))
-                                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(historyMint)
+                                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(meetingIce)
                                             .padding(.top, index == 0 ? 2 : 16)
                                     }
                                     Button { focused = false; selected = call } label: {
@@ -1080,15 +1067,15 @@ private struct CallReview: View {
                             if recap.isEmpty && request == nil {
                                 Button { request = Exchange(question: "") } label: {
                                     Label("Get decisions, action items and timeline", systemImage: "sparkles")
-                                        .font(.system(size: 13, weight: .medium)).foregroundStyle(historyMint)
+                                        .font(.system(size: 13, weight: .medium)).foregroundStyle(meetingIce)
                                 }
                             }
                             if !detail.summary.isEmpty {
-                                Text("Wispr summary").font(.headline).foregroundStyle(historyMint)
+                                Text("Wispr summary").font(.headline).foregroundStyle(meetingIce)
                                 let summary = detail.summary.trimmingCharacters(in: .whitespacesAndNewlines)
                                 notes(showAll ? summary : String(summary.prefix(450)) + (summary.count > 450 ? "…" : ""))
                                 if summary.count > 450 {
-                                    Button(showAll ? "Show less" : "Full summary") { showAll.toggle() }.foregroundStyle(historyMint)
+                                    Button(showAll ? "Show less" : "Full summary") { showAll.toggle() }.foregroundStyle(meetingIce)
                                 }
                             }
                             Divider()
@@ -1096,7 +1083,7 @@ private struct CallReview: View {
                             else {
                                 Button { transcript.toggle() } label: {
                                     Label("Transcript", systemImage: transcript ? "chevron.down" : "chevron.right")
-                                        .font(.headline).foregroundStyle(historyMint)
+                                        .font(.headline).foregroundStyle(meetingIce)
                                 }.id("transcript")
                                 if transcript { transcriptRows(detail) }
                             }
@@ -1113,7 +1100,7 @@ private struct CallReview: View {
                     if request != nil {
                         Button { if request?.question == "" { recap = "" }; request = nil } label: { Image(systemName: "stop.circle") }.accessibilityLabel("Stop")
                     } else {
-                        Button(action: ask) { Image(systemName: "arrow.up.circle.fill").font(.title2).foregroundStyle(historyMint) }
+                        Button(action: ask) { Image(systemName: "arrow.up.circle.fill").font(.title2).foregroundStyle(meetingIce) }
                             .accessibilityLabel("Ask AI").disabled(clean.isEmpty || clean.utf16.count > 2000)
                     }
                 }.padding(9).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
@@ -1179,7 +1166,7 @@ private struct CallReview: View {
 
     private func exchange(_ item: Exchange) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(verbatim: item.question).font(.system(size: 13, weight: .medium)).foregroundStyle(historyMint)
+            Text(verbatim: item.question).font(.system(size: 13, weight: .medium)).foregroundStyle(meetingQuestion)
             notes(item.reply.isEmpty ? "Thinking…" : item.reply)
         }
     }
@@ -1199,7 +1186,7 @@ private struct CallReview: View {
                         .padding(.top, index == 0 ? 0 : 7)
                 } else if bullet {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(raw == line ? "•" : "◦").foregroundStyle(historyMint)
+                        Text(raw == line ? "•" : "◦").foregroundStyle(meetingIce)
                         Text(verbatim: String(clean.dropFirst(2)))
                     }.padding(.leading, raw.first?.isWhitespace == true ? 18 : 0)
                 } else if !clean.isEmpty {
@@ -1217,7 +1204,7 @@ private struct CallReview: View {
             editing = line
         } label: {
             HStack(spacing: 6) {
-                Text(verbatim: line.speaker).font(.system(size: 13, weight: .semibold)).foregroundStyle(historyMint)
+                Text(verbatim: line.speaker).font(.system(size: 13, weight: .semibold)).foregroundStyle(meetingIce)
                 if line.confidence == "suggested" {
                     Text("Suggested").font(.caption).foregroundStyle(.secondary)
                 } else if line.confidence == "unknown" {
@@ -1257,7 +1244,7 @@ private struct CallReview: View {
                 }
                 Button(line.confidence == "suggested" && cleanName == line.speaker ? "Confirm" : "Save") {
                     saving = cleanName
-                }.foregroundStyle(historyMint).disabled(!valid)
+                }.foregroundStyle(meetingIce).disabled(!valid)
             }.padding(9).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
         }.disabled(saving != nil)
     }
