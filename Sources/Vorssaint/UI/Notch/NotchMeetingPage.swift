@@ -21,32 +21,42 @@ struct NotchMeetingPage: View {
     var body: some View {
         if browsing {
             CallHistory(search: searching) { browsing = false }
+        } else if isLive, connection == .connected, let id = meeting.session, !id.isEmpty,
+                  address == CallCoachSupport.defaultStreamAddress || address == "http://localhost:4747" {
+            MeetingSession(model: .shared(for: id)) { model in
+                livePage(model)
+            }.id(id)
         } else {
-            livePage
+            livePage(nil)
         }
     }
 
-    @ViewBuilder private var livePage: some View {
+    @ViewBuilder private func livePage(_ model: MeetingComposerModel?) -> some View {
         let content = NotchMeetingContent(meeting: meeting, showsAdvice: connection == .connected && isLive && !meeting.status.isError)
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: size.height < 220 ? 4 : 9) {
-                statusRow(showsBackButton: isLive && content.hasContent) {
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        proxy.scrollTo(topAnchor, anchor: .top)
+                let inChat = model?.inChat == true
+                statusRow(showsBackButton: inChat || (isLive && content.hasContent), inChat: inChat) {
+                    if inChat {
+                        model?.showsChat = false
+                    } else {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            proxy.scrollTo(topAnchor, anchor: .top)
+                        }
                     }
                 }
-                ScrollView {
-                    Color.clear.frame(height: 1).id(topAnchor)
-                    meetingContent(content)
-                        .padding(.trailing, size.width < 300 ? 4 : 10)
-                        .padding(.bottom, 8)
+                if let model, inChat {
+                    MeetingChat(turns: model.turns, mint: mint)
+                } else {
+                    ScrollView {
+                        Color.clear.frame(height: 1).id(topAnchor)
+                        meetingContent(content)
+                            .padding(.trailing, size.width < 300 ? 4 : 10)
+                            .padding(.bottom, 8)
+                    }
+                    .scrollIndicators(.automatic)
                 }
-                .scrollIndicators(.automatic)
-                if isLive, connection == .connected, let id = meeting.session, !id.isEmpty,
-                   address == CallCoachSupport.defaultStreamAddress || address == "http://localhost:4747" {
-                    MeetingComposer(session: id)
-                        .id(id)
-                }
+                if let model { MeetingComposer(model: model) }
             }
             .onChange(of: meeting.session ?? meeting.status.session) { _, _ in
                 proxy.scrollTo(topAnchor, anchor: .top)
@@ -56,7 +66,7 @@ struct NotchMeetingPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func statusRow(showsBackButton: Bool, backToLive: @escaping () -> Void) -> some View {
+    private func statusRow(showsBackButton: Bool, inChat: Bool, backToLive: @escaping () -> Void) -> some View {
         HStack(spacing: 7) {
             Circle().fill(connectionColor).frame(width: 6, height: 6)
                 .accessibilityHidden(true)
@@ -78,10 +88,12 @@ struct NotchMeetingPage: View {
                     .accessibilityLabel("Hidden from captures")
             }
             if showsBackButton {
+                let title = inChat ? "Back to live" : "Latest"
+                let symbol = inChat ? "chevron.left" : "arrow.up"
                 Button(action: backToLive) {
                     ViewThatFits(in: .horizontal) {
-                        Label("Back to live", systemImage: "arrow.up").fixedSize()
-                        Image(systemName: "arrow.up").fixedSize()
+                        Label(title, systemImage: symbol).fixedSize()
+                        Image(systemName: symbol).fixedSize()
                     }
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(mint)
@@ -90,7 +102,7 @@ struct NotchMeetingPage: View {
                     .background(mint.opacity(0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Back to live")
+                .accessibilityLabel(inChat ? "Back to live" : "Scroll to latest")
             }
             Menu {
                 Button("Call history") { searching = false; browsing = true }
@@ -482,6 +494,15 @@ import Foundation
 import Combine
 import SwiftUI
 
+// Keep the same input mounted while swapping the single scrolling area above it.
+@MainActor
+private struct MeetingSession<Content: View>: View {
+    @ObservedObject var model: MeetingComposerModel
+    let content: (MeetingComposerModel) -> Content
+
+    var body: some View { content(model) }
+}
+
 @MainActor
 struct MeetingComposer: View {
     private static let focusRequest = Notification.Name("MeetingComposer.focus")
@@ -491,8 +512,8 @@ struct MeetingComposer: View {
 
     private let mint = Color(red: 0.53, green: 0.96, blue: 0.79)
 
-    init(session: String) {
-        model = MeetingComposerModel.shared(for: session)
+    fileprivate init(model: MeetingComposerModel) {
+        self.model = model
     }
 
     static func reset() { MeetingComposerModel.reset() }
@@ -503,9 +524,6 @@ struct MeetingComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if model.showsChat, !model.turns.isEmpty {
-                chat
-            }
             HStack(spacing: 5) {
                 HStack(spacing: 1) {
                     modeButton(.ask, title: "Ask AI")
@@ -527,16 +545,21 @@ struct MeetingComposer: View {
                     .help("Sent to Claude for this call. Thoughts guide future suggestions.")
                     .fixedSize()
 
-                if !model.turns.isEmpty {
+                if !model.turns.isEmpty && !model.inChat {
                     Button {
-                        model.showsChat.toggle()
+                        model.showsChat = true
                     } label: {
-                        Image(systemName: model.showsChat ? "chevron.down" : "chevron.up")
-                            .frame(width: 20, height: 18)
+                        ViewThatFits(in: .horizontal) {
+                            Label("Chat", systemImage: "bubble.left").fixedSize()
+                            Image(systemName: "bubble.left")
+                        }
+                            .foregroundStyle(mint)
+                            .padding(.horizontal, 6)
+                            .frame(height: 20)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help(model.showsChat ? "Hide chat" : "Show chat")
-                    .accessibilityLabel(model.showsChat ? "Hide chat" : "Show chat")
+                    .accessibilityLabel("Show chat")
                 }
             }
             .font(.system(size: 11, weight: .medium))
@@ -618,12 +641,17 @@ struct MeetingComposer: View {
         .disabled(model.sending)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
+}
 
-    private var chat: some View {
+private struct MeetingChat: View {
+    let turns: [MeetingComposerModel.Turn]
+    let mint: Color
+
+    var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
-                    ForEach(model.turns) { turn in
+                    ForEach(turns) { turn in
                         VStack(alignment: .leading, spacing: 3) {
                             Text(verbatim: turn.question)
                                 .foregroundStyle(mint)
@@ -638,9 +666,8 @@ struct MeetingComposer: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
             }
-            .frame(height: 112)
-            .background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
-            .onChange(of: model.turns.last, initial: true) { _, _ in
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onChange(of: turns.last, initial: true) { _, _ in
                 proxy.scrollTo("private-chat-bottom", anchor: .bottom)
             }
         }
@@ -659,7 +686,8 @@ private final class MeetingComposerModel: ObservableObject {
 
     @Published var mode = Mode.ask { didSet { feedback = nil } }
     @Published var draft = ""
-    @Published var showsChat = true
+    @Published var showsChat = false
+    var inChat: Bool { showsChat && !turns.isEmpty }
     @Published private(set) var turns: [Turn] = []
     @Published private(set) var feedback: String?
     @Published private(set) var failed = false
